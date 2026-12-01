@@ -2,10 +2,10 @@
 
 前后端彻底分离的现代金融行情 Web 应用，融合 **Apple 官网扁平留白秩序** 与 **Obsidian & Brushed Gold（黑曜石 × 哑光香槟金）** 金融质感，完整跑通「前端输入股票代码 → 后端归一化接收并返回行情 → 前端交互式 K 线与盘口展示」全链路。
 
-> **极简交付信息**（部署后替换为您的真实链接）
-> - 代码仓库：`https://github.com/<your-username>/aurum-quote`
-> - 在线访问（Vercel）：`https://<your-project>.vercel.app`
-> - 接口文档（Render Swagger）：`https://<your-api>.onrender.com/docs`
+> **极简交付信息**
+> - 代码仓库：`https://github.com/fyuf0728/aurum-quote`
+> - 在线访问（北邮教学服务器）：`http://bupt.ibyteai.com:21783/`
+> - 后端接口文档（Swagger UI）：`http://bupt.ibyteai.com:21783/docs`
 
 ---
 
