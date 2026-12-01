@@ -15,7 +15,7 @@
 - **确定性 Mock 引擎 + 真实源热插拔**：默认 `DATA_SOURCE=mock` 零限流、零崩溃（未知代码按 `SHA-256` 种子生成稳定走势）；设置 `DATA_SOURCE=real` 并安装 `yfinance` 即可无缝切换真实行情，异常自动降级回 Mock。
 - **Apple 扁平 × 黑金克制美学**：纯黑 `#000000` 画布、1px 发丝线网格、零 `box-shadow`、`< 8%` 香槟金 `#D4AF6A` 点缀、`tabular-nums` 等宽防抖数字。
 - **TradingView Lightweight Charts 交互图表**：支持分时面积线 / K 线蜡烛图、`1D / 5D / 1M / 1Y` 周期、实时十字光标 OHLCV 读数及 A 股（红涨绿跌）/ 国际（绿涨红跌）一键切换。
-- **云端冷启动优雅兜底**：首页静默预热 `/api/v1/health`，请求超过 2.5 秒自动浮现 Render 免费层冷启动提示，底部支持展开查看后端原始 JSON 响应。
+- **冷启动与健壮性保障**：首页预热 `/api/v1/health`，请求耗时超过 2.5 秒自动提示状态，底部支持一键展开查看后端原始 JSON 响应。
 
 ---
 
@@ -24,27 +24,25 @@
 ```text
 aurum-quote/
 ├── docs/api-contract.md        # 标准化 REST JSON 契约文档
-├── backend/                    # Render 部署根目录 (FastAPI + Pydantic v2)
+├── backend/                    # 后端服务 (FastAPI + Pydantic v2)
 │   ├── app/
-│   │   ├── main.py             # CORS + 60s TTL 缓存 + 4 大接口
+│   │   ├── main.py             # CORS + 60s TTL 缓存 + 4 大接口 + 单端口静态托管
 │   │   ├── normalizer.py       # 多市场股票代码宽容归一化器
 │   │   ├── schemas.py          # Pydantic v2 模型
 │   │   └── adapters/           # MockDataAdapter & RealDataAdapter
 │   ├── tests/test_api.py       # Pytest 接口自动化测试
-│   ├── requirements.txt
-│   └── render.yaml             # Render 一键部署蓝图
-└── frontend/                   # Vercel 部署根目录 (React 19 + Vite + TS)
+│   └── requirements.txt
+└── frontend/                   # 前端应用 (React 19 + Vite + TypeScript)
     ├── src/
     │   ├── components/         # TopNav, QuoteHero, StockChart, MetricsGrid
-    │   ├── services/api.ts     # AbortController 防竞态 + 60s 超时封装
+    │   ├── services/api.ts     # AbortController 防竞态 + 超时封装
     │   └── styles/tokens.css   # Obsidian-Gold 设计 Token
-    ├── vercel.json
     └── package.json
 ```
 
 ---
 
-## 本地一键启动
+## 本地开发启动
 
 ### 1. 启动后端（FastAPI · 端口 8000）
 
@@ -70,18 +68,20 @@ npm run dev
 
 ---
 
-## 一键部署到免费云平台（Render + Vercel）
+## 服务器生产部署（单端口模式）
 
-1. **推送代码至 GitHub**：将本项目根目录推送为一个公开仓库。
-2. **部署后端至 Render**：
-   - 登录 [Render](https://render.com) → **New +** → **Web Service** → 关联仓库。
-   - **Root Directory**：`backend`
-   - **Build Command**：`pip install -r requirements.txt`
-   - **Start Command**：`uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - 环境变量：`DATA_SOURCE=mock`、`ALLOWED_ORIGINS=*`（上线后可收紧为你的 Vercel 域名）。
-   - 部署成功后记录后端地址，例如 `https://aurum-quote-api.onrender.com`。
-3. **部署前端至 Vercel**：
-   - 登录 [Vercel](https://vercel.com) → **Add New Project** → 导入同一仓库。
-   - **Root Directory**：`frontend`（Framework Preset 自动识别为 `Vite`）。
-   - 添加环境变量：`VITE_API_BASE_URL=https://aurum-quote-api.onrender.com`（末尾不带 `/`）。
-   - 点击 **Deploy**，约 30 秒即可获得公网 HTTPS 在线访问链接。
+在 Linux 服务器上，前端先编译静态产物，再由 FastAPI 单进程在指定端口同时托管前端静态资源与 `/api/v1/*` 接口：
+
+```bash
+# 1. 本地构建前端静态产物
+cd frontend && npm run build
+
+# 2. 服务器安装后端依赖并后台常驻启动（示例端口 21783）
+cd backend
+pip install -r requirements.txt
+export DATA_SOURCE=mock
+export STATIC_DIR="../frontend/dist"
+nohup uvicorn app.main:app --host 0.0.0.0 --port 21783 > server.log 2>&1 &
+```
+
+部署完成后即可通过 `http://<server-host>:21783/` 访问完整界面，通过 `/docs` 调试接口文档。
