@@ -8,11 +8,12 @@ backend/__pycache__/
 *.pyc
 .pytest_cache/
 
-# Environment
+# Environment & local deploy script
 .env
 frontend/.env
 frontend/.env.local
 backend/.env
+deploy_bupt.sh
 
 # OS & IDE
 .DS_Store

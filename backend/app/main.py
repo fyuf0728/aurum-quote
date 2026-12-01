@@ -3,10 +3,13 @@ from __future__ import annotations
 import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.adapters import DataAdapter, MockDataAdapter, RealDataAdapter
 from app.normalizer import normalize_symbol
@@ -67,8 +70,15 @@ def _cache_set(key: str, value: Any) -> None:
     _cache[key] = (time.monotonic() + CACHE_TTL_SECONDS, value)
 
 
-@app.get("/", tags=["System"])
-def root() -> dict[str, str]:
+_DEFAULT_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+STATIC_DIR = Path(os.getenv("STATIC_DIR", str(_DEFAULT_DIST)))
+_HAS_SPA = (STATIC_DIR / "index.html").is_file()
+
+
+@app.get("/", tags=["System"], response_model=None)
+def root() -> Any:
+    if _HAS_SPA:
+        return FileResponse(STATIC_DIR / "index.html")
     return {
         "service": "aurum-quote-api",
         "docs": "/docs",
@@ -148,3 +158,8 @@ def get_stock_history(
         data=history_data,
         meta=ResponseMeta(adapter=adapter_name, is_mock=is_mock, cached=False),
     )
+
+
+if _HAS_SPA and (STATIC_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+

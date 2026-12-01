@@ -62,3 +62,10 @@ def test_search_stocks() -> None:
 def test_invalid_symbol_rejected() -> None:
     res = client.get("/api/v1/stocks/INVALID$$$SYM/quote")
     assert res.status_code == 400
+
+
+def test_spa_root_and_assets_served() -> None:
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "AURUM QUOTE" in res.text or "aurum-quote-api" in res.text
+
