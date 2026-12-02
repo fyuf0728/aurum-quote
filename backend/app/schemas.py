@@ -75,3 +75,50 @@ class StockHistoryData(BaseModel):
     range: RangeLiteral
     interval: str
     points: list[HistoryPoint]
+
+
+IntelSourceRequest = Literal["eastmoney", "cninfo", "all"]
+IntelSourceFilter = Literal["all", "eastmoney_news", "cninfo_ann"]
+IntelSortLiteral = Literal["time", "hot"]
+
+
+class IntelFetchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=32, description="A股代码或关键词，如 600519 / 贵州茅台")
+    source: IntelSourceRequest = Field(default="eastmoney", description="数据源: eastmoney | cninfo | all")
+    limit: int = Field(default=15, ge=1, le=50)
+
+
+class IntelFetchResponse(BaseModel):
+    query: str
+    source: str
+    fetched: int
+    inserted: int
+    skipped: int
+    skipped_hash: int
+    skipped_body_dup: int
+    total_stored: int
+    sources_used: list[str]
+    errors: list[str] = Field(default_factory=list)
+
+
+class IntelItemOut(BaseModel):
+    id: int
+    stock_code: str
+    source: str
+    title: str
+    raw_title: str
+    raw_content: str
+    clean_content: str
+    url: str
+    media_name: str
+    content_hash: str
+    published_at: str
+    fetched_at: str
+
+
+class IntelListResponse(BaseModel):
+    query: str
+    source: str
+    sort: str
+    total: int
+    items: list[IntelItemOut]

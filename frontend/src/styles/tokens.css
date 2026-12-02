@@ -563,6 +563,229 @@ button, input {
   50% { opacity: 0.9; }
 }
 
+/* Off-Market Intelligence Feed (CP3) */
+.intel-section {
+  margin-top: 36px;
+  padding-top: 28px;
+  border-top: 1px solid var(--au-hairline-strong);
+}
+
+.intel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.intel-eyebrow {
+  display: block;
+  font-family: var(--au-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--au-gold);
+  margin-bottom: 6px;
+}
+
+.intel-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--au-ink);
+}
+
+.intel-fetch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.intel-input-box {
+  display: flex;
+  align-items: center;
+  background: var(--au-surface);
+  border: 1px solid var(--au-hairline);
+  border-radius: 980px;
+  padding: 4px 5px 4px 14px;
+  min-width: 240px;
+}
+
+.intel-input-box:focus-within {
+  border-color: var(--au-gold);
+}
+
+.intel-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--au-ink);
+  font-size: 13px;
+  font-family: var(--au-font-mono);
+}
+
+.intel-input::placeholder {
+  color: var(--au-mute);
+  font-family: var(--au-font-sans);
+}
+
+.intel-select {
+  background: var(--au-surface);
+  border: 1px solid var(--au-hairline);
+  color: var(--au-ink-2);
+  font-size: 12px;
+  padding: 7px 11px;
+  outline: none;
+  cursor: pointer;
+}
+
+.intel-select:focus {
+  border-color: var(--au-gold);
+}
+
+.intel-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--au-hairline);
+  border-bottom: 1px solid var(--au-hairline);
+}
+
+.intel-stats-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 16px;
+  border: 1px solid var(--au-hairline-gold);
+  background: var(--au-gold-soft);
+  font-family: var(--au-font-mono);
+  font-size: 12px;
+  color: var(--au-gold);
+}
+
+.intel-list {
+  margin-top: 6px;
+}
+
+.intel-item {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--au-hairline);
+}
+
+.intel-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.intel-item-link {
+  color: var(--au-ink);
+  font-size: 15.5px;
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.45;
+  transition: color 0.15s ease;
+}
+
+.intel-item-link:hover {
+  color: var(--au-gold);
+  text-decoration: underline;
+}
+
+.intel-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--au-font-mono);
+  font-size: 11.5px;
+  color: var(--au-mute);
+  margin-bottom: 10px;
+}
+
+.intel-source-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--au-hairline-gold);
+  color: var(--au-gold);
+  font-size: 11px;
+}
+
+.intel-source-badge.ann {
+  border-color: rgba(48, 209, 88, 0.45);
+  color: var(--au-green);
+}
+
+.intel-clean-body {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--au-ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.intel-raw-box {
+  padding: 12px 14px;
+  background: #08080B;
+  border: 1px solid var(--au-hairline);
+  font-family: var(--au-font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  color: #B4B4BE;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.intel-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.intel-diff-pane {
+  padding: 12px 14px;
+  border: 1px solid var(--au-hairline);
+  background: #08080B;
+}
+
+.intel-diff-pane.clean {
+  border-color: var(--au-hairline-gold);
+  background: #0C0B08;
+}
+
+.intel-diff-label {
+  display: block;
+  font-family: var(--au-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--au-mute);
+  margin-bottom: 8px;
+}
+
+.intel-diff-pane.clean .intel-diff-label {
+  color: var(--au-gold);
+}
+
+.intel-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--au-mute);
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--au-hairline);
+}
+
 /* Footer */
 .app-footer {
   max-width: 1120px;
@@ -584,6 +807,9 @@ button, input {
   .hero-right {
     align-items: flex-start;
     text-align: left;
+  }
+  .intel-diff-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -12,10 +12,19 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.adapters import DataAdapter, MockDataAdapter, RealDataAdapter
+from app.intel.adapter import normalize_ashare_query
+from app.intel.db import DEFAULT_DB_PATH, IntelRepository
+from app.intel.pipeline import run_ingest_with_report
 from app.normalizer import normalize_symbol
 from app.schemas import (
     Envelope,
     HealthResponse,
+    IntelFetchRequest,
+    IntelFetchResponse,
+    IntelItemOut,
+    IntelListResponse,
+    IntelSortLiteral,
+    IntelSourceFilter,
     RangeLiteral,
     ResponseMeta,
     StockHistoryData,
@@ -42,7 +51,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -157,6 +166,77 @@ def get_stock_history(
     return Envelope(
         data=history_data,
         meta=ResponseMeta(adapter=adapter_name, is_mock=is_mock, cached=False),
+    )
+
+
+def _get_intel_db_path() -> Path:
+    return Path(os.getenv("INTEL_DB_PATH", str(DEFAULT_DB_PATH)))
+
+
+@app.post("/api/intel/fetch", response_model=IntelFetchResponse, tags=["Intel"])
+def fetch_stock_intel(body: IntelFetchRequest) -> IntelFetchResponse:
+    try:
+        query_norm = normalize_ashare_query(body.query)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    from_sample = os.getenv("INTEL_USE_SAMPLE", "0") == "1"
+    report, _ = run_ingest_with_report(
+        query=query_norm,
+        source=body.source,
+        limit=body.limit,
+        from_sample=from_sample,
+        db_path=_get_intel_db_path(),
+    )
+
+    if report.stats.fetched == 0 and report.errors:
+        raise HTTPException(
+            status_code=502,
+            detail=f"上游场外数据源请求失败: {'; '.join(report.errors)}",
+        )
+
+    return IntelFetchResponse(
+        query=report.stats.query,
+        source=report.stats.source,
+        fetched=report.stats.fetched,
+        inserted=report.stats.inserted,
+        skipped=report.stats.skipped,
+        skipped_hash=report.stats.skipped_hash,
+        skipped_body_dup=report.stats.skipped_body_dup,
+        total_stored=report.total_stored,
+        sources_used=report.sources_used,
+        errors=report.errors,
+    )
+
+
+@app.get("/api/intel", response_model=IntelListResponse, tags=["Intel"])
+def list_stock_intel(
+    query: str = Query(default="", max_length=32, description="A股代码或关键词，留空返回最新全部"),
+    source: IntelSourceFilter = Query(default="all", description="来源过滤: all | eastmoney_news | cninfo_ann"),
+    sort: IntelSortLiteral = Query(default="time", description="排序: time | hot"),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> IntelListResponse:
+    query_norm = ""
+    if query.strip():
+        try:
+            query_norm = normalize_ashare_query(query)
+        except ValueError:
+            query_norm = query.strip()
+
+    repo = IntelRepository(db_path=_get_intel_db_path())
+    rows = repo.list_items(
+        query=query_norm or None,
+        source=source,
+        sort=sort,
+        limit=limit,
+    )
+    items = [IntelItemOut(**r) for r in rows]
+    return IntelListResponse(
+        query=query_norm,
+        source=source,
+        sort=sort,
+        total=len(items),
+        items=items,
     )
 
 

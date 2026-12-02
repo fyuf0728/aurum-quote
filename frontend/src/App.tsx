@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IntelFeed } from "./components/IntelFeed";
 import { MetricsGrid } from "./components/MetricsGrid";
 import { QuoteHero } from "./components/QuoteHero";
 import { StockChart } from "./components/StockChart";
@@ -231,6 +232,8 @@ export function App() {
           lastEndpoint={lastEndpoint}
           lastElapsedMs={lastElapsedMs}
         />
+
+        <IntelFeed activeSymbol={symbol} />
 
         {recentSymbols.length > 0 && (
           <div className="pill-row" style={{ marginTop: 28 }}>

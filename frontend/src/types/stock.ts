@@ -63,3 +63,44 @@ export interface StockHistoryData {
   interval: string;
   points: HistoryPoint[];
 }
+
+export type IntelFetchSource = "eastmoney" | "cninfo" | "all";
+export type IntelSourceFilter = "all" | "eastmoney_news" | "cninfo_ann";
+export type IntelSortMode = "time" | "hot";
+export type IntelViewMode = "clean" | "raw" | "compare";
+
+export interface IntelItem {
+  id: number;
+  stock_code: string;
+  source: string;
+  title: string;
+  raw_title: string;
+  raw_content: string;
+  clean_content: string;
+  url: string;
+  media_name: string;
+  content_hash: string;
+  published_at: string;
+  fetched_at: string;
+}
+
+export interface IntelFetchResult {
+  query: string;
+  source: string;
+  fetched: number;
+  inserted: number;
+  skipped: number;
+  skipped_hash: number;
+  skipped_body_dup: number;
+  total_stored: number;
+  sources_used: string[];
+  errors: string[];
+}
+
+export interface IntelListResult {
+  query: string;
+  source: string;
+  sort: string;
+  total: number;
+  items: IntelItem[];
+}

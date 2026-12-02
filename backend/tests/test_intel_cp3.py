@@ -1,0 +1,46 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_intel_fetch_and_list_endpoints(tmp_path: Path, monkeypatch) -> None:
+    db_file = tmp_path / "api_intel.db"
+    monkeypatch.setenv("INTEL_DB_PATH", str(db_file))
+    monkeypatch.setenv("INTEL_USE_SAMPLE", "1")
+
+    # 1st fetch: should ingest deduplicated records from sample_raw.json
+    r1 = client.post("/api/intel/fetch", json={"query": "SH600519", "source": "eastmoney", "limit": 15})
+    assert r1.status_code == 200
+    body1 = r1.json()
+    assert body1["query"] == "600519"
+    assert body1["fetched"] == 15
+    assert body1["inserted"] == 13
+    assert body1["skipped"] == 2
+    assert body1["total_stored"] == 13
+
+    # 2nd fetch: idempotency check (0 new insertions)
+    r2 = client.post("/api/intel/fetch", json={"query": "600519", "source": "eastmoney", "limit": 15})
+    assert r2.status_code == 200
+    body2 = r2.json()
+    assert body2["inserted"] == 0
+    assert body2["skipped"] == 15
+
+    # Query stored records via GET /api/intel (both time & hot sort, normalized query)
+    q_time = client.get("/api/intel?query=SH600519&source=all&sort=time")
+    assert q_time.status_code == 200
+    data_time = q_time.json()
+    assert data_time["total"] == 13
+    first = data_time["items"][0]
+    assert first["stock_code"] == "600519"
+    assert first["raw_content"]
+    assert first["clean_content"]
+    assert "<em>" not in first["clean_content"]
+    assert "文章来源：" not in first["clean_content"]
+
+    q_hot = client.get("/api/intel?query=600519&source=eastmoney_news&sort=hot")
+    assert q_hot.status_code == 200
+    assert q_hot.json()["total"] == 13

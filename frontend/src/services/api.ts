@@ -1,5 +1,10 @@
 import type {
   ApiEnvelope,
+  IntelFetchResult,
+  IntelFetchSource,
+  IntelListResult,
+  IntelSortMode,
+  IntelSourceFilter,
   StockHistoryData,
   StockQuote,
   StockSearchData,
@@ -86,4 +91,46 @@ export function fetchStockHistory(
     `/api/v1/stocks/${encoded}/history?range=${range}`,
     signal
   );
+}
+
+export async function triggerIntelFetch(
+  query: string,
+  source: IntelFetchSource = "eastmoney",
+  limit = 15
+): Promise<IntelFetchResult> {
+  const url = buildUrl("/api/intel/fetch");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ query: query.trim(), source, limit }),
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.detail) detail = String(errJson.detail);
+    } catch {
+      // ignore
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as IntelFetchResult;
+}
+
+export function listIntelItems(
+  query: string,
+  source: IntelSourceFilter = "all",
+  sort: IntelSortMode = "time",
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({
+    query: query.trim(),
+    source,
+    sort,
+    limit: "50",
+  });
+  return requestJson<IntelListResult>(`/api/intel?${params.toString()}`, signal, 20_000);
 }

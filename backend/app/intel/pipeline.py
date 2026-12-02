@@ -1,16 +1,80 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from app.intel.adapter import (
     CninfoAnnouncementAdapter,
     DEFAULT_SAMPLE_PATH,
     EastmoneyNewsAdapter,
+    RawIntelItem,
     normalize_ashare_query,
 )
 from app.intel.cleaner import clean_raw_item
 from app.intel.db import DEFAULT_DB_PATH, IngestStats, IntelRepository
+
+
+@dataclass
+class IngestReport:
+    stats: IngestStats
+    total_stored: int
+    sources_used: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+def run_ingest_with_report(
+    query: str,
+    source: str = "eastmoney",
+    limit: int = 15,
+    from_sample: bool = False,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> tuple[IngestReport, list[dict[str, Any]]]:
+    query_norm = normalize_ashare_query(query)
+    repo = IntelRepository(db_path=db_path)
+
+    raw_items: list[RawIntelItem] = []
+    sources_used: list[str] = []
+    errors: list[str] = []
+
+    if source in ("eastmoney", "all"):
+        em = EastmoneyNewsAdapter()
+        try:
+            em_items = (
+                em.load_from_sample(query_norm, DEFAULT_SAMPLE_PATH)
+                if from_sample
+                else em.fetch(query_norm, limit=limit, save_raw_path=DEFAULT_SAMPLE_PATH)
+            )
+            raw_items.extend(em_items)
+            if em_items:
+                sources_used.append(em.source_name)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"eastmoney_news: {exc}")
+
+    if source in ("cninfo", "all"):
+        cn = CninfoAnnouncementAdapter()
+        try:
+            cn_limit = min(limit, 10) if source == "all" else limit
+            cn_items = cn.fetch(query_norm, limit=cn_limit)
+            raw_items.extend(cn_items)
+            if cn_items:
+                sources_used.append(cn.source_name)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"cninfo_ann: {exc}")
+
+    cleaned_items = [clean_raw_item(item) for item in raw_items]
+    stats = repo.save_items(query=query_norm, source=source, items=cleaned_items)
+    stored = repo.list_items(query=query_norm, limit=max(limit, 50))
+    total_stored = repo.count_items(stock_code=query_norm)
+
+    report = IngestReport(
+        stats=stats,
+        total_stored=total_stored,
+        sources_used=sources_used,
+        errors=errors,
+    )
+    return report, stored
 
 
 def run_ingest(
@@ -19,39 +83,15 @@ def run_ingest(
     limit: int = 15,
     from_sample: bool = False,
     db_path: Path = DEFAULT_DB_PATH,
-) -> tuple[IngestStats, list[dict]]:
-    query_norm = normalize_ashare_query(query)
-    repo = IntelRepository(db_path=db_path)
-
-    if source == "cninfo":
-        raw_items = CninfoAnnouncementAdapter().fetch(query_norm, limit=limit)
-    elif source == "all":
-        raw_items = []
-        try:
-            raw_items.extend(
-                EastmoneyNewsAdapter().load_from_sample(query_norm, DEFAULT_SAMPLE_PATH)
-                if from_sample
-                else EastmoneyNewsAdapter().fetch(query_norm, limit=limit)
-            )
-        except Exception:
-            pass
-        if not from_sample:
-            try:
-                raw_items.extend(CninfoAnnouncementAdapter().fetch(query_norm, limit=min(limit, 10)))
-            except Exception:
-                pass
-    else:
-        em = EastmoneyNewsAdapter()
-        raw_items = (
-            em.load_from_sample(query_norm, DEFAULT_SAMPLE_PATH)
-            if from_sample
-            else em.fetch(query_norm, limit=limit, save_raw_path=DEFAULT_SAMPLE_PATH)
-        )
-
-    cleaned_items = [clean_raw_item(item) for item in raw_items]
-    stats = repo.save_items(query=query_norm, source=source, items=cleaned_items)
-    stored = repo.list_items(query=query_norm, limit=limit)
-    return stats, stored
+) -> tuple[IngestStats, list[dict[str, Any]]]:
+    report, stored = run_ingest_with_report(
+        query=query,
+        source=source,
+        limit=limit,
+        from_sample=from_sample,
+        db_path=db_path,
+    )
+    return report.stats, stored
 
 
 def main() -> int:
