@@ -31,7 +31,7 @@ export function MetricsGrid({
   ];
 
   return (
-    <section className="metrics-section">
+    <section id="section-metrics" className="metrics-section">
       <div className="metrics-grid">
         {cells.map((c) => (
           <div className="metric-cell" key={c.label}>

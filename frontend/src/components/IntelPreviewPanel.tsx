@@ -1,0 +1,95 @@
+import type { IntelItem } from "../types/stock";
+
+interface IntelPreviewPanelProps {
+  activeQuery: string;
+  items: IntelItem[];
+  total: number;
+  loading: boolean;
+  fetching: boolean;
+  onQuickFetch: () => void;
+  onOpenDetail: (itemId?: number) => void;
+}
+
+function shortSource(src: string): string {
+  return src === "cninfo_ann" ? "公告" : "新闻";
+}
+
+export function IntelPreviewPanel({
+  activeQuery,
+  items,
+  total,
+  loading,
+  fetching,
+  onQuickFetch,
+  onOpenDetail,
+}: IntelPreviewPanelProps) {
+  const previewItems = items.slice(0, 5);
+
+  return (
+    <aside className="right-intel-panel" aria-label="最新资讯与公告简览">
+      <div className="right-panel-head">
+        <div>
+          <h2 className="right-panel-title">资讯与公告</h2>
+          <span className="right-panel-sub mono">
+            {activeQuery} · {total > 0 ? `共 ${total} 条` : "暂无缓存"}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="refresh-btn"
+          onClick={onQuickFetch}
+          disabled={fetching}
+        >
+          {fetching ? "更新中..." : "更新"}
+        </button>
+      </div>
+
+      <div className="right-panel-list">
+        {loading && previewItems.length === 0 ? (
+          <div className="right-panel-empty">加载中...</div>
+        ) : previewItems.length === 0 ? (
+          <div className="right-panel-empty">
+            <p>暂无 {activeQuery} 的资讯记录</p>
+            <button
+              type="button"
+              className="search-submit"
+              style={{ marginTop: 12 }}
+              onClick={onQuickFetch}
+              disabled={fetching}
+            >
+              {fetching ? "抓取中..." : "获取最新资讯"}
+            </button>
+          </div>
+        ) : (
+          previewItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="right-preview-card"
+              onClick={() => onOpenDetail(item.id)}
+              title="点击查看清洗前后详情"
+            >
+              <div className="right-preview-meta">
+                <span className={`intel-source-badge ${item.source === "cninfo_ann" ? "ann" : ""}`}>
+                  {shortSource(item.source)}
+                </span>
+                <span className="mono">{item.published_at}</span>
+              </div>
+              <div className="right-preview-title">{item.title}</div>
+              <p className="right-preview-excerpt">{item.clean_content}</p>
+            </button>
+          ))
+        )}
+      </div>
+
+      <button
+        type="button"
+        className="right-panel-footer-btn"
+        onClick={() => onOpenDetail()}
+      >
+        <span>查看全部与清洗详情</span>
+        <span className="mono">↓</span>
+      </button>
+    </aside>
+  );
+}

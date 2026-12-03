@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { listIntelItems, triggerIntelFetch } from "../services/api";
+import { useState } from "react";
 import type {
   IntelFetchResult,
   IntelFetchSource,
@@ -10,115 +9,78 @@ import type {
 } from "../types/stock";
 
 interface IntelFeedProps {
-  activeSymbol: string;
-}
-
-function extractAshareQuery(symbol: string): string {
-  const m = symbol.trim().match(/^(?:SH|SZ|BJ)?(\d{6})(?:\.(?:SH|SS|SZ|BJ))?$/i);
-  return m ? m[1] : symbol.trim();
+  queryInput: string;
+  activeQuery: string;
+  fetchSource: IntelFetchSource;
+  sourceFilter: IntelSourceFilter;
+  sortMode: IntelSortMode;
+  items: IntelItem[];
+  total: number;
+  loading: boolean;
+  fetching: boolean;
+  fetchStats: IntelFetchResult | null;
+  errorMsg: string | null;
+  highlightedId: number | null;
+  onQueryInputChange: (v: string) => void;
+  onFetchSourceChange: (s: IntelFetchSource) => void;
+  onSourceFilterChange: (s: IntelSourceFilter) => void;
+  onSortModeChange: (m: IntelSortMode) => void;
+  onTriggerFetch: () => void;
+  onDismissError: () => void;
 }
 
 function sourceLabel(src: string): string {
-  if (src === "eastmoney_news") return "东方财富新闻";
+  if (src === "eastmoney_news") return "东方财富";
   if (src === "cninfo_ann") return "巨潮公告";
   return src;
 }
 
-export function IntelFeed({ activeSymbol }: IntelFeedProps) {
-  const [queryInput, setQueryInput] = useState(() => extractAshareQuery(activeSymbol));
-  const [activeQuery, setActiveQuery] = useState(() => extractAshareQuery(activeSymbol));
-  const [fetchSource, setFetchSource] = useState<IntelFetchSource>("eastmoney");
-  const [sourceFilter, setSourceFilter] = useState<IntelSourceFilter>("all");
-  const [sortMode, setSortMode] = useState<IntelSortMode>("time");
+export function IntelFeed({
+  queryInput,
+  activeQuery,
+  fetchSource,
+  sourceFilter,
+  sortMode,
+  items,
+  total,
+  loading,
+  fetching,
+  fetchStats,
+  errorMsg,
+  highlightedId,
+  onQueryInputChange,
+  onFetchSourceChange,
+  onSourceFilterChange,
+  onSortModeChange,
+  onTriggerFetch,
+  onDismissError,
+}: IntelFeedProps) {
   const [viewMode, setViewMode] = useState<IntelViewMode>("compare");
 
-  const [items, setItems] = useState<IntelItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(false);
-  const [fetchStats, setFetchStats] = useState<IntelFetchResult | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const abortRef = useRef<AbortController | null>(null);
-
-  // Sync with top bar stock selection when it changes to an A-share code
-  useEffect(() => {
-    const q = extractAshareQuery(activeSymbol);
-    setQueryInput(q);
-    setActiveQuery(q);
-    setFetchStats(null);
-  }, [activeSymbol]);
-
-  const loadStored = useCallback(
-    async (q: string, src: IntelSourceFilter, sort: IntelSortMode) => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-
-      setLoading(true);
-      setErrorMsg(null);
-      try {
-        const { payload } = await listIntelItems(q, src, sort, controller.signal);
-        if (controller.signal.aborted) return;
-        setItems(payload.items);
-        setTotal(payload.total);
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        const msg = err instanceof Error ? err.message : "读取场外信息失败";
-        setErrorMsg(`读取已入库数据失败：${msg}`);
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    loadStored(activeQuery, sourceFilter, sortMode);
-  }, [activeQuery, sourceFilter, sortMode, loadStored]);
-
-  const handleFetch = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const target = queryInput.trim();
-    if (!target) {
-      setErrorMsg("请输入 6 位 A 股代码（如 600519）或中文关键词。");
-      return;
-    }
-
-    setFetching(true);
-    setErrorMsg(null);
-    try {
-      const result = await triggerIntelFetch(target, fetchSource, 15);
-      setFetchStats(result);
-      setActiveQuery(result.query);
-      setQueryInput(result.query);
-      await loadStored(result.query, sourceFilter, sortMode);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "抓取失败";
-      setErrorMsg(`真实数据源抓取失败：${msg}`);
-    } finally {
-      setFetching(false);
-    }
-  };
-
   return (
-    <section className="intel-section" aria-label="A股场外信息源与清洗对比">
+    <section id="section-intel" className="intel-section" aria-label="个股资讯与公告详情">
       <div className="intel-header">
         <div>
-          <span className="intel-eyebrow">OFF-MARKET INTELLIGENCE · REAL-TIME PIPELINE</span>
-          <h2 className="intel-title">A 股场外情报与公告流（去重清洗入库）</h2>
+          <h2 className="intel-title">个股资讯与公告</h2>
+          <p className="intel-subtitle">支持按股票代码或关键词抓取新闻与公告，查看清洗前后文本对比</p>
         </div>
 
-        <form className="intel-fetch-bar" onSubmit={handleFetch}>
+        <form
+          className="intel-fetch-bar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onTriggerFetch();
+          }}
+        >
           <select
             className="intel-select"
             value={fetchSource}
-            onChange={(e) => setFetchSource(e.target.value as IntelFetchSource)}
-            aria-label="抓取数据源"
+            onChange={(e) => onFetchSourceChange(e.target.value as IntelFetchSource)}
+            aria-label="选择数据源"
           >
-            <option value="eastmoney">东方财富个股新闻</option>
-            <option value="cninfo">巨潮上市公司公告</option>
-            <option value="all">多源聚合（新闻+公告）</option>
+            <option value="eastmoney">东方财富新闻</option>
+            <option value="cninfo">巨潮公告</option>
+            <option value="all">全部来源（新闻+公告）</option>
           </select>
 
           <div className="intel-input-box">
@@ -126,21 +88,21 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
               type="text"
               className="intel-input"
               value={queryInput}
-              onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="输入6位代码或关键词，如 600519"
-              aria-label="场外情报代码或关键词"
+              onChange={(e) => onQueryInputChange(e.target.value)}
+              placeholder="输入股票代码或关键词，如 600519"
+              aria-label="资讯搜索代码或关键词"
             />
             <button type="submit" className="search-submit" disabled={fetching}>
-              {fetching ? "抓取中..." : "立即抓取"}
+              {fetching ? "抓取中..." : "抓取更新"}
             </button>
           </div>
         </form>
       </div>
 
-      {/* Filter / View Mode / Sort Controls */}
+      {/* View / Source Filter / Sort Controls */}
       <div className="intel-toolbar">
         <div className="seg-wrap">
-          <div className="seg-group" role="tablist" aria-label="文本视图切换">
+          <div className="seg-group" role="tablist" aria-label="文本视图">
             <button
               type="button"
               className={`seg-btn ${viewMode === "clean" ? "active" : ""}`}
@@ -153,14 +115,14 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
               className={`seg-btn ${viewMode === "raw" ? "active" : ""}`}
               onClick={() => setViewMode("raw")}
             >
-              原始未清洗
+              原始文本
             </button>
             <button
               type="button"
               className={`seg-btn ${viewMode === "compare" ? "active" : ""}`}
               onClick={() => setViewMode("compare")}
             >
-              清洗前后对比
+              对比视图
             </button>
           </div>
 
@@ -168,21 +130,21 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
             <button
               type="button"
               className={`seg-btn ${sourceFilter === "all" ? "active" : ""}`}
-              onClick={() => setSourceFilter("all")}
+              onClick={() => onSourceFilterChange("all")}
             >
               全部
             </button>
             <button
               type="button"
               className={`seg-btn ${sourceFilter === "eastmoney_news" ? "active" : ""}`}
-              onClick={() => setSourceFilter("eastmoney_news")}
+              onClick={() => onSourceFilterChange("eastmoney_news")}
             >
               新闻
             </button>
             <button
               type="button"
               className={`seg-btn ${sourceFilter === "cninfo_ann" ? "active" : ""}`}
-              onClick={() => setSourceFilter("cninfo_ann")}
+              onClick={() => onSourceFilterChange("cninfo_ann")}
             >
               公告
             </button>
@@ -194,56 +156,59 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
             <button
               type="button"
               className={`seg-btn ${sortMode === "time" ? "active" : ""}`}
-              onClick={() => setSortMode("time")}
+              onClick={() => onSortModeChange("time")}
             >
-              按时间
+              最新
             </button>
             <button
               type="button"
               className={`seg-btn ${sortMode === "hot" ? "active" : ""}`}
-              onClick={() => setSortMode("hot")}
+              onClick={() => onSortModeChange("hot")}
             >
-              按热度
+              热门
             </button>
           </div>
           <span className="mono" style={{ fontSize: 11.5, color: "var(--au-mute)" }}>
-            已入库 {total} 条
+            共 {total} 条
           </span>
         </div>
       </div>
 
-      {/* Real-time Fetch & Dedup Stats */}
+      {/* Fetch & Dedup Stats */}
       {fetchStats && (
         <div className="intel-stats-banner" role="status">
           <span>
-            标的 {fetchStats.query} · 本次抓回 {fetchStats.fetched} 条 · 新增入库{" "}
-            {fetchStats.inserted} 条 · 去重拦截 {fetchStats.skipped} 条（哈希重复{" "}
-            {fetchStats.skipped_hash} / 正文同源 {fetchStats.skipped_body_dup}）
+            {fetchStats.query} · 本次获取 {fetchStats.fetched} 条 · 新增 {fetchStats.inserted} 条 · 去重跳过{" "}
+            {fetchStats.skipped} 条（哈希重复 {fetchStats.skipped_hash} / 正文同源 {fetchStats.skipped_body_dup}）
           </span>
-          <span>SQLite 库内累计 {fetchStats.total_stored} 条</span>
+          <span>库内共 {fetchStats.total_stored} 条</span>
         </div>
       )}
 
       {errorMsg && (
         <div className="status-banner error" role="alert" style={{ marginTop: 14, marginBottom: 0 }}>
           <span>{errorMsg}</span>
-          <button type="button" className="banner-btn" onClick={() => setErrorMsg(null)}>
+          <button type="button" className="banner-btn" onClick={onDismissError}>
             关闭
           </button>
         </div>
       )}
 
-      {/* Safe Pure-Text Intelligence Feed List (Zero dangerouslySetInnerHTML) */}
+      {/* Pure-text safe list */}
       <div className="intel-list">
         {loading && items.length === 0 ? (
-          <div className="intel-empty">正在读取 SQLite 结构化场外信息...</div>
+          <div className="intel-empty">正在读取已保存的资讯与公告...</div>
         ) : items.length === 0 ? (
           <div className="intel-empty">
-            当前标的 <span className="mono">{activeQuery}</span> 暂无已入库场外情报，请点击右上角「立即抓取」从真实数据源拉取并清洗入库。
+            暂无 <span className="mono">{activeQuery}</span> 的资讯记录，点击右上角「抓取更新」即可获取最新内容。
           </div>
         ) : (
           items.map((item) => (
-            <article className="intel-item" key={item.id}>
+            <article
+              id={`intel-item-${item.id}`}
+              className={`intel-item ${highlightedId === item.id ? "highlighted" : ""}`}
+              key={item.id}
+            >
               <div className="intel-item-top">
                 <a
                   href={item.url}
@@ -262,9 +227,9 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
                 <span className={`intel-source-badge ${item.source === "cninfo_ann" ? "ann" : ""}`}>
                   {sourceLabel(item.source)}
                 </span>
-                {item.media_name && <span>媒体: {item.media_name}</span>}
-                <span>代码: {item.stock_code}</span>
-                <span>SHA256: {item.content_hash.slice(0, 10)}</span>
+                {item.media_name && <span>{item.media_name}</span>}
+                <span>代码 {item.stock_code}</span>
+                <span>指纹 {item.content_hash.slice(0, 10)}</span>
               </div>
 
               {viewMode === "clean" && (
@@ -278,7 +243,7 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
               {viewMode === "compare" && (
                 <div className="intel-diff-grid">
                   <div className="intel-diff-pane">
-                    <span className="intel-diff-label">RAW · 原始未清洗文本（含标签/模板噪点）</span>
+                    <span className="intel-diff-label">原始文本</span>
                     <div className="intel-raw-box" style={{ border: "none", padding: 0, background: "transparent" }}>
                       {item.raw_title && item.raw_title !== item.title
                         ? `标题原文: ${item.raw_title}\n${item.raw_content}`
@@ -286,7 +251,7 @@ export function IntelFeed({ activeSymbol }: IntelFeedProps) {
                     </div>
                   </div>
                   <div className="intel-diff-pane clean">
-                    <span className="intel-diff-label">CLEAN · 清洗去噪后结构化文本</span>
+                    <span className="intel-diff-label">清洗后文本</span>
                     <p className="intel-clean-body">{item.clean_content}</p>
                   </div>
                 </div>

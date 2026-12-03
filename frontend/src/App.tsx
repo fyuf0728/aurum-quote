@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IntelFeed } from "./components/IntelFeed";
+import { IntelPreviewPanel } from "./components/IntelPreviewPanel";
+import { LeftSidebar, type NavSectionId } from "./components/LeftSidebar";
 import { MetricsGrid } from "./components/MetricsGrid";
 import { QuoteHero } from "./components/QuoteHero";
 import { StockChart } from "./components/StockChart";
 import { TopNav } from "./components/TopNav";
+import { useIntelData } from "./hooks/useIntelData";
 import { fetchStockHistory, fetchStockQuote, pingHealth } from "./services/api";
 import type {
   ApiEnvelope,
@@ -15,11 +18,12 @@ import type {
 } from "./types/stock";
 
 const QUICK_TICKERS = [
-  { symbol: "SH600519", label: "SH600519 茅台" },
-  { symbol: "SZ399001", label: "SZ399001 深成指" },
-  { symbol: "AAPL", label: "AAPL 苹果" },
-  { symbol: "NVDA", label: "NVDA 英伟达" },
-  { symbol: "HK00700", label: "HK00700 腾讯" },
+  { symbol: "SH600519", label: "贵州茅台" },
+  { symbol: "SZ399001", label: "深证成指" },
+  { symbol: "SZ300750", label: "宁德时代" },
+  { symbol: "AAPL", label: "Apple" },
+  { symbol: "NVDA", label: "NVIDIA" },
+  { symbol: "HK00700", label: "腾讯控股" },
 ];
 
 const COLOR_STORAGE_KEY = "aurum_cn_color_mode";
@@ -50,6 +54,8 @@ export function App() {
   const [chartMode, setChartMode] = useState<ChartMode>("area");
   const [cnColorMode, setCnColorMode] = useState<boolean>(loadColorPref);
   const [recentSymbols, setRecentSymbols] = useState<string[]>(loadRecentSymbols);
+  const [activeSection, setActiveSection] = useState<NavSectionId>("section-overview");
+  const [highlightedIntelId, setHighlightedIntelId] = useState<number | null>(null);
 
   const [quote, setQuote] = useState<StockQuote | null>(null);
   const [quoteEnvelope, setQuoteEnvelope] = useState<ApiEnvelope<StockQuote> | null>(null);
@@ -64,10 +70,57 @@ export function App() {
   const [lastElapsedMs, setLastElapsedMs] = useState<number | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
-  // Silent backend wake-up ping on initial mount (helps Render free tier)
+  const intel = useIntelData(symbol);
+
   useEffect(() => {
     pingHealth();
+  }, []);
+
+  // Track active navigation section on scroll
+  useEffect(() => {
+    const ids: NavSectionId[] = ["section-overview", "section-metrics", "section-intel"];
+    const onScroll = () => {
+      const offset = window.scrollY + 120;
+      let current: NavSectionId = "section-overview";
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.offsetTop <= offset) {
+          current = id;
+        }
+      }
+      setActiveSection(current);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const scrollToSection = useCallback((id: NavSectionId) => {
+    setActiveSection(id);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
+  const handleOpenIntelDetail = useCallback((itemId?: number) => {
+    setActiveSection("section-intel");
+    const targetEl = itemId
+      ? document.getElementById(`intel-item-${itemId}`) || document.getElementById("section-intel")
+      : document.getElementById("section-intel");
+
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    if (itemId) {
+      setHighlightedIntelId(itemId);
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedIntelId(null);
+      }, 2800);
+    }
   }, []);
 
   const loadMarketData = useCallback(async (targetSymbol: string, targetRange: TimeRange) => {
@@ -79,7 +132,6 @@ export function App() {
     setErrorMsg(null);
     setWakingBackend(false);
 
-    // Show graceful Render cold-start notice if request takes > 2.5s
     const wakeTimer = window.setTimeout(() => {
       setWakingBackend(true);
     }, 2500);
@@ -109,7 +161,7 @@ export function App() {
         try {
           localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
         } catch {
-          // ignore storage quota errors
+          // ignore
         }
         return next;
       });
@@ -152,108 +204,128 @@ export function App() {
         onValidationError={setValidationMsg}
       />
 
-      <main className="main-shell">
-        {wakingBackend && (
-          <div className="status-banner" role="status">
-            <span>正在唤醒云端行情服务节点（免费托管冷启动约需 15–40 秒），请稍候...</span>
-          </div>
-        )}
+      <div className="workspace-layout">
+        <LeftSidebar
+          activeSection={activeSection}
+          activeSymbol={symbol}
+          recentSymbols={recentSymbols}
+          quickTickers={QUICK_TICKERS}
+          intelCount={intel.total}
+          onNavigate={scrollToSection}
+          onSelectSymbol={(sym) => setSymbol(sym)}
+        />
 
-        {validationMsg && (
-          <div className="status-banner error" role="alert">
-            <span>{validationMsg}</span>
-            <button type="button" className="banner-btn" onClick={() => setValidationMsg(null)}>
-              关闭
-            </button>
-          </div>
-        )}
+        <main className="main-content">
+          {wakingBackend && (
+            <div className="status-banner" role="status">
+              <span>正在连接行情服务节点，请稍候...</span>
+            </div>
+          )}
 
-        {errorMsg && (
-          <div className="status-banner error" role="alert">
-            <span>{errorMsg}</span>
-            <button
-              type="button"
-              className="banner-btn"
-              onClick={() => loadMarketData(symbol, range)}
-            >
-              重试连接
-            </button>
-          </div>
-        )}
-
-        <div className="ticker-strip">
-          <div className="pill-row">
-            <span className="strip-label">快捷标的:</span>
-            {QUICK_TICKERS.map((t) => (
-              <button
-                key={t.symbol}
-                type="button"
-                className={`sym-pill ${symbol === t.symbol ? "active" : ""}`}
-                onClick={() => setSymbol(t.symbol)}
-              >
-                {t.label}
+          {validationMsg && (
+            <div className="status-banner error" role="alert">
+              <span>{validationMsg}</span>
+              <button type="button" className="banner-btn" onClick={() => setValidationMsg(null)}>
+                关闭
               </button>
-            ))}
-          </div>
+            </div>
+          )}
 
-          <div className="telemetry-meta">
-            <span className={`live-dot ${loading ? "loading" : ""}`} />
-            <span>
-              {loading
-                ? "FETCHING..."
-                : lastElapsedMs !== null
-                  ? `API 200 OK · ${lastElapsedMs}ms`
-                  : "READY"}
-            </span>
-          </div>
-        </div>
-
-        <QuoteHero
-          quote={quote}
-          meta={meta}
-          loading={loading}
-          cnColorMode={cnColorMode}
-          onRefresh={() => loadMarketData(symbol, range)}
-        />
-
-        <StockChart
-          points={points}
-          range={range}
-          mode={chartMode}
-          cnColorMode={cnColorMode}
-          loading={loading}
-          onRangeChange={setRange}
-          onModeChange={setChartMode}
-        />
-
-        <MetricsGrid
-          quote={quote}
-          rawEnvelope={quoteEnvelope}
-          lastEndpoint={lastEndpoint}
-          lastElapsedMs={lastElapsedMs}
-        />
-
-        <IntelFeed activeSymbol={symbol} />
-
-        {recentSymbols.length > 0 && (
-          <div className="pill-row" style={{ marginTop: 28 }}>
-            <span className="strip-label">最近查询:</span>
-            {recentSymbols.map((s) => (
+          {errorMsg && (
+            <div className="status-banner error" role="alert">
+              <span>{errorMsg}</span>
               <button
-                key={s}
                 type="button"
-                className={`sym-pill ${symbol === s ? "active" : ""}`}
-                onClick={() => setSymbol(s)}
+                className="banner-btn"
+                onClick={() => loadMarketData(symbol, range)}
               >
-                {s}
+                重试连接
               </button>
-            ))}
+            </div>
+          )}
+
+          {/* First Screen: Primary Market View (Left) + Concise News & Filings Preview (Right) */}
+          <div id="section-overview" className="first-screen-grid">
+            <div className="market-primary-col">
+              <div className="telemetry-bar">
+                <span className="mono" style={{ fontSize: 11.5, color: "var(--au-mute)" }}>
+                  当前标的 · {symbol}
+                </span>
+                <div className="telemetry-meta">
+                  <span className={`live-dot ${loading ? "loading" : ""}`} />
+                  <span>
+                    {loading
+                      ? "同步中..."
+                      : lastElapsedMs !== null
+                        ? `API 200 OK · ${lastElapsedMs}ms`
+                        : "READY"}
+                  </span>
+                </div>
+              </div>
+
+              <QuoteHero
+                quote={quote}
+                meta={meta}
+                loading={loading}
+                cnColorMode={cnColorMode}
+                onRefresh={() => loadMarketData(symbol, range)}
+              />
+
+              <StockChart
+                points={points}
+                range={range}
+                mode={chartMode}
+                cnColorMode={cnColorMode}
+                loading={loading}
+                onRangeChange={setRange}
+                onModeChange={setChartMode}
+              />
+
+              <MetricsGrid
+                quote={quote}
+                rawEnvelope={quoteEnvelope}
+                lastEndpoint={lastEndpoint}
+                lastElapsedMs={lastElapsedMs}
+              />
+            </div>
+
+            <IntelPreviewPanel
+              activeQuery={intel.activeQuery}
+              items={intel.items}
+              total={intel.total}
+              loading={intel.loading}
+              fetching={intel.fetching}
+              onQuickFetch={() => intel.triggerFetch(intel.activeQuery, intel.fetchSource)}
+              onOpenDetail={handleOpenIntelDetail}
+            />
           </div>
-        )}
-      </main>
+
+          {/* Below the Fold: Detailed News & Filings Explorer with Raw/Clean Diff */}
+          <IntelFeed
+            queryInput={intel.queryInput}
+            activeQuery={intel.activeQuery}
+            fetchSource={intel.fetchSource}
+            sourceFilter={intel.sourceFilter}
+            sortMode={intel.sortMode}
+            items={intel.items}
+            total={intel.total}
+            loading={intel.loading}
+            fetching={intel.fetching}
+            fetchStats={intel.fetchStats}
+            errorMsg={intel.errorMsg}
+            highlightedId={highlightedIntelId}
+            onQueryInputChange={intel.setQueryInput}
+            onFetchSourceChange={intel.setFetchSource}
+            onSourceFilterChange={intel.setSourceFilter}
+            onSortModeChange={intel.setSortMode}
+            onTriggerFetch={() => intel.triggerFetch()}
+            onDismissError={() => intel.setErrorMsg(null)}
+          />
+        </main>
+      </div>
 
       <footer className="app-footer">
-        <span>AURUM QUOTE · Obsidian &amp; Brushed Gold Financial Terminal</span>
+        <span>AURUM QUOTE</span>
         <span className="mono">React 19 + Lightweight Charts + FastAPI</span>
       </footer>
     </>
