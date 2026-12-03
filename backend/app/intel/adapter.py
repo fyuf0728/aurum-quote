@@ -188,13 +188,36 @@ class CninfoAnnouncementAdapter(BaseStockAdapter):
 
     @staticmethod
     def _lookup_org_id(client: httpx.Client, code: str) -> tuple[str, str]:
-        if code.startswith(("6", "5")):
-            stock_url, column = "https://www.cninfo.com.cn/new/data/sse_stock.json", "sse"
-        elif code.startswith(("4", "8", "9")):
-            stock_url, column = "https://www.cninfo.com.cn/new/data/bj_stock.json", "bse"
-        else:
-            stock_url, column = "https://www.cninfo.com.cn/new/data/szse_stock.json", "szse"
+        """
+        Resolve CNINFO orgId via lightweight topSearch/query (covers SSE, SZSE, BSE),
+        falling back to unified szse_stock.json / bj_stock.json if needed.
+        Note: CNINFO uses column='szse' for both Shanghai and Shenzhen A-share queries.
+        """
+        column = "bse" if code.startswith(("4", "8", "9")) else "szse"
+        try:
+            res = client.post(
+                "https://www.cninfo.com.cn/new/information/topSearch/query",
+                data={"keyWord": code, "maxNum": 10},
+                headers={
+                    **BaseStockAdapter.headers,
+                    "Referer": "https://www.cninfo.com.cn/",
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+            )
+            res.raise_for_status()
+            candidates = res.json()
+            if isinstance(candidates, list):
+                for entry in candidates:
+                    if str(entry.get("code", "")).strip() == code and entry.get("orgId"):
+                        return str(entry["orgId"]), column
+        except Exception:
+            pass
 
+        stock_url = (
+            "https://www.cninfo.com.cn/new/data/bj_stock.json"
+            if column == "bse"
+            else "https://www.cninfo.com.cn/new/data/szse_stock.json"
+        )
         resp = client.get(stock_url, headers=BaseStockAdapter.headers)
         resp.raise_for_status()
         for entry in resp.json().get("stockList", []):
