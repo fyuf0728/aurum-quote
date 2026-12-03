@@ -41,10 +41,11 @@ def run_ingest_with_report(
     if source in ("eastmoney", "all"):
         em = EastmoneyNewsAdapter()
         try:
+            save_path = None if DEFAULT_SAMPLE_PATH.exists() else DEFAULT_SAMPLE_PATH
             em_items = (
                 em.load_from_sample(query_norm, DEFAULT_SAMPLE_PATH)
                 if from_sample
-                else em.fetch(query_norm, limit=limit, save_raw_path=DEFAULT_SAMPLE_PATH)
+                else em.fetch(query_norm, limit=limit, save_raw_path=save_path)
             )
             raw_items.extend(em_items)
             if em_items:

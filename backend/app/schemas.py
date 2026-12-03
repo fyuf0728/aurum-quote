@@ -113,6 +113,7 @@ class IntelItemOut(BaseModel):
     media_name: str
     content_hash: str
     hot_score: int = 50
+    hot_breakdown: str = ""
     published_at: str
     fetched_at: str
 

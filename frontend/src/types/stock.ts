@@ -81,6 +81,7 @@ export interface IntelItem {
   media_name: string;
   content_hash: string;
   hot_score: number;
+  hot_breakdown: string;
   published_at: string;
   fetched_at: string;
 }

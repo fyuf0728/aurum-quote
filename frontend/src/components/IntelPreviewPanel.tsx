@@ -100,7 +100,13 @@ export function IntelPreviewPanel({
                   {shortSource(item.source)}
                 </span>
                 {sortMode === "hot" ? (
-                  <span className="intel-hot-badge mono">热度 {item.hot_score}</span>
+                  <span
+                    className="intel-hot-badge mono"
+                    title={item.hot_breakdown}
+                    data-tooltip={item.hot_breakdown}
+                  >
+                    热度 {item.hot_score}
+                  </span>
                 ) : (
                   <span className="mono">{item.published_at}</span>
                 )}

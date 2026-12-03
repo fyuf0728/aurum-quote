@@ -35,9 +35,9 @@ TIER1_MEDIA: set[str] = {
 }
 
 
-def compute_hot_score(row: dict[str, Any], query: str | None = None) -> int:
+def compute_hot_score(row: dict[str, Any], query: str | None = None) -> tuple[int, str]:
     """
-    Compute a transparent 0-100 heat score combining:
+    Compute a transparent 0-99 heat score and breakdown string combining:
       1) Title relevance to stock code/aliases (+35 max)
       2) Body mention density (+15 max)
       3) Financial event/catalyst keywords (+24 max)
@@ -56,11 +56,11 @@ def compute_hot_score(row: dict[str, Any], query: str | None = None) -> int:
 
     # 1. Title hit on stock code or name alias
     title_hit = any(a and a.lower() in title_low for a in aliases)
-    score = 35 if title_hit else 8
+    title_pts = 35 if title_hit else 8
 
     # 2. Body mention count
     body_hits = sum(body_low.count(a.lower()) for a in aliases if a)
-    score += min(15, body_hits * 5)
+    body_pts = min(15, body_hits * 5)
 
     # 3. Catalyst keywords (higher weight when in title)
     cat_score = 0
@@ -69,7 +69,7 @@ def compute_hot_score(row: dict[str, Any], query: str | None = None) -> int:
             cat_score += 8
         elif kw in body:
             cat_score += 3
-    score += min(24, cat_score)
+    cat_pts = min(24, cat_score)
 
     # 4. Recency decay
     pub_str = str(row.get("published_at") or "")
@@ -87,17 +87,21 @@ def compute_hot_score(row: dict[str, Any], query: str | None = None) -> int:
             recency = 3
     except ValueError:
         recency = 6
-    score += recency
 
     # 5. Source authority
     if row.get("source") == "cninfo_ann":
-        score += 8
+        auth_pts = 8
     elif str(row.get("media_name") or "") in TIER1_MEDIA:
-        score += 6
+        auth_pts = 6
     else:
-        score += 3
+        auth_pts = 3
 
-    return max(10, min(99, int(score)))
+    total = max(10, min(99, int(title_pts + body_pts + cat_pts + recency + auth_pts)))
+    breakdown = (
+        f"标题相关 +{title_pts} · 正文提及 +{body_pts} · "
+        f"催化词 +{cat_pts} · 时效 +{recency} · 来源 +{auth_pts}"
+    )
+    return total, breakdown
 
 
 @dataclass
@@ -267,7 +271,9 @@ class IntelRepository:
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
 
         for r in rows:
-            r["hot_score"] = compute_hot_score(r, query=query)
+            score, breakdown = compute_hot_score(r, query=query)
+            r["hot_score"] = score
+            r["hot_breakdown"] = breakdown
 
         if sort == "hot":
             rows.sort(

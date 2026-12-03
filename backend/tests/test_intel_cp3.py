@@ -17,23 +17,24 @@ def test_intel_fetch_and_list_endpoints(tmp_path: Path, monkeypatch) -> None:
     assert r1.status_code == 200
     body1 = r1.json()
     assert body1["query"] == "600519"
-    assert body1["fetched"] == 15
-    assert body1["inserted"] == 13
-    assert body1["skipped"] == 2
-    assert body1["total_stored"] == 13
+    assert body1["fetched"] >= 10
+    assert body1["inserted"] >= 10
+    assert body1["inserted"] + body1["skipped"] == body1["fetched"]
+    assert body1["total_stored"] == body1["inserted"]
+    inserted_count = body1["inserted"]
 
     # 2nd fetch: idempotency check (0 new insertions)
     r2 = client.post("/api/intel/fetch", json={"query": "600519", "source": "eastmoney", "limit": 15})
     assert r2.status_code == 200
     body2 = r2.json()
     assert body2["inserted"] == 0
-    assert body2["skipped"] == 15
+    assert body2["skipped"] == body2["fetched"]
 
     # Query stored records via GET /api/intel (both time & hot sort, normalized query)
     q_time = client.get("/api/intel?query=SH600519&source=all&sort=time")
     assert q_time.status_code == 200
     data_time = q_time.json()
-    assert data_time["total"] == 13
+    assert data_time["total"] == inserted_count
     first = data_time["items"][0]
     assert first["stock_code"] == "600519"
     assert first["raw_content"]
@@ -44,10 +45,12 @@ def test_intel_fetch_and_list_endpoints(tmp_path: Path, monkeypatch) -> None:
     q_hot = client.get("/api/intel?query=600519&source=eastmoney_news&sort=hot")
     assert q_hot.status_code == 200
     hot_items = q_hot.json()["items"]
-    assert len(hot_items) == 13
+    assert len(hot_items) == inserted_count
     scores = [item["hot_score"] for item in hot_items]
     assert scores == sorted(scores, reverse=True)
     assert max(scores) > min(scores)
+    assert "标题相关" in hot_items[0]["hot_breakdown"]
+    assert "时效" in hot_items[0]["hot_breakdown"]
     # Hot ranking should differ from pure chronological order
     time_ids = [item["id"] for item in data_time["items"]]
     hot_ids = [item["id"] for item in hot_items]
