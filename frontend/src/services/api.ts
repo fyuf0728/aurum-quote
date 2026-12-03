@@ -5,6 +5,7 @@ import type {
   IntelListResult,
   IntelSortMode,
   IntelSourceFilter,
+  SchedulerStatus,
   StockHistoryData,
   StockQuote,
   StockSearchData,
@@ -133,4 +134,8 @@ export function listIntelItems(
     limit: "50",
   });
   return requestJson<IntelListResult>(`/api/intel?${params.toString()}`, signal, 20_000);
+}
+
+export function fetchSchedulerStatus(signal?: AbortSignal) {
+  return requestJson<SchedulerStatus>("/api/intel/scheduler", signal, 10_000);
 }

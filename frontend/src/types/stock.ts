@@ -106,3 +106,14 @@ export interface IntelListResult {
   total: number;
   items: IntelItem[];
 }
+
+export interface SchedulerStatus {
+  enabled: boolean;
+  interval_minutes: number;
+  watchlist: string[];
+  running: boolean;
+  run_count: number;
+  last_run_at: string | null;
+  last_run_hhmm: string | null;
+  next_run_at: string | null;
+}

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,7 @@ from app.adapters import DataAdapter, MockDataAdapter, RealDataAdapter
 from app.intel.adapter import normalize_ashare_query
 from app.intel.db import DEFAULT_DB_PATH, IntelRepository
 from app.intel.pipeline import run_ingest_with_report
+from app.intel.scheduler import IntelScheduler
 from app.normalizer import normalize_symbol
 from app.schemas import (
     Envelope,
@@ -27,6 +29,7 @@ from app.schemas import (
     IntelSourceFilter,
     RangeLiteral,
     ResponseMeta,
+    SchedulerStatusResponse,
     StockHistoryData,
     StockQuote,
     StockSearchData,
@@ -41,10 +44,23 @@ if ALLOWED_ORIGINS_RAW.strip() == "*":
 else:
     ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS_RAW.split(",") if o.strip()]
 
+_scheduler = IntelScheduler()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    _scheduler.start()
+    try:
+        yield
+    finally:
+        await _scheduler.stop()
+
+
 app = FastAPI(
     title="Aurum Quote API",
     description="Decoupled Financial Market Quote API with Symbol Normalization, TTL Cache, and Deterministic Mock Engine.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -237,6 +253,38 @@ def list_stock_intel(
         sort=sort,
         total=len(items),
         items=items,
+    )
+
+
+@app.get("/api/intel/scheduler", response_model=SchedulerStatusResponse, tags=["Intel"])
+def get_scheduler_status() -> SchedulerStatusResponse:
+    s = _scheduler.state
+    return SchedulerStatusResponse(
+        enabled=s.enabled,
+        interval_minutes=s.interval_minutes,
+        watchlist=s.watchlist,
+        running=s.running,
+        run_count=s.run_count,
+        last_run_at=s.last_run_at,
+        last_run_hhmm=s.last_run_hhmm,
+        next_run_at=s.next_run_at,
+        last_summary=s.last_summary,
+    )
+
+
+@app.post("/api/intel/scheduler/run", response_model=SchedulerStatusResponse, tags=["Intel"])
+def trigger_scheduler_now() -> SchedulerStatusResponse:
+    s = _scheduler.run_once_sync(db_path=_get_intel_db_path())
+    return SchedulerStatusResponse(
+        enabled=s.enabled,
+        interval_minutes=s.interval_minutes,
+        watchlist=s.watchlist,
+        running=s.running,
+        run_count=s.run_count,
+        last_run_at=s.last_run_at,
+        last_run_hhmm=s.last_run_hhmm,
+        next_run_at=s.next_run_at,
+        last_summary=s.last_summary,
     )
 
 

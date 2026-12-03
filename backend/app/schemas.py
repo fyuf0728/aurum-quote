@@ -124,3 +124,23 @@ class IntelListResponse(BaseModel):
     sort: str
     total: int
     items: list[IntelItemOut]
+
+
+class SchedulerStockSummary(BaseModel):
+    stock_code: str
+    fetched: int
+    inserted: int
+    skipped: int
+    error: str | None = None
+
+
+class SchedulerStatusResponse(BaseModel):
+    enabled: bool
+    interval_minutes: int
+    watchlist: list[str]
+    running: bool
+    run_count: int
+    last_run_at: str | None = None
+    last_run_hhmm: str | None = None
+    next_run_at: str | None = None
+    last_summary: list[SchedulerStockSummary] = Field(default_factory=list)

@@ -55,3 +55,24 @@ def test_intel_fetch_and_list_endpoints(tmp_path: Path, monkeypatch) -> None:
     time_ids = [item["id"] for item in data_time["items"]]
     hot_ids = [item["id"] for item in hot_items]
     assert hot_ids != time_ids
+
+
+def test_intel_scheduler_status_and_manual_run(tmp_path: Path, monkeypatch) -> None:
+    db_file = tmp_path / "sched_intel.db"
+    monkeypatch.setenv("INTEL_DB_PATH", str(db_file))
+    monkeypatch.setenv("INTEL_USE_SAMPLE", "1")
+
+    st0 = client.get("/api/intel/scheduler")
+    assert st0.status_code == 200
+    assert st0.json()["interval_minutes"] >= 1
+
+    r1 = client.post("/api/intel/scheduler/run")
+    assert r1.status_code == 200
+    body1 = r1.json()
+    assert body1["run_count"] >= 1
+    assert body1["last_run_hhmm"] and len(body1["last_run_hhmm"]) == 5
+    assert len(body1["last_summary"]) >= 1
+
+    r2 = client.post("/api/intel/scheduler/run")
+    assert r2.status_code == 200
+    assert all(entry["inserted"] == 0 for entry in r2.json()["last_summary"])

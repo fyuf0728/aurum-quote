@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listIntelItems, triggerIntelFetch } from "../services/api";
+import { fetchSchedulerStatus, listIntelItems, triggerIntelFetch } from "../services/api";
 import type {
   IntelFetchResult,
   IntelFetchSource,
   IntelItem,
   IntelSortMode,
   IntelSourceFilter,
+  SchedulerStatus,
 } from "../types/stock";
 
 export function extractAshareQuery(symbol: string): string {
@@ -26,8 +27,10 @@ export function useIntelData(activeSymbol: string) {
   const [fetching, setFetching] = useState(false);
   const [fetchStats, setFetchStats] = useState<IntelFetchResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [scheduler, setScheduler] = useState<SchedulerStatus | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const lastRunCountRef = useRef<number>(0);
 
   useEffect(() => {
     const q = extractAshareQuery(activeSymbol);
@@ -62,6 +65,33 @@ export function useIntelData(activeSymbol: string) {
 
   useEffect(() => {
     loadStored(activeQuery, sourceFilter, sortMode);
+  }, [activeQuery, sourceFilter, sortMode, loadStored]);
+
+  // Poll backend scheduler status every 30s so UI reflects '上次自动更新于 HH:MM'
+  useEffect(() => {
+    let active = true;
+    const pollStatus = async () => {
+      try {
+        const { payload } = await fetchSchedulerStatus();
+        if (!active) return;
+        setScheduler(payload);
+        if (payload.run_count > lastRunCountRef.current) {
+          const prev = lastRunCountRef.current;
+          lastRunCountRef.current = payload.run_count;
+          if (prev > 0) {
+            loadStored(activeQuery, sourceFilter, sortMode);
+          }
+        }
+      } catch {
+        // ignore transient scheduler status errors
+      }
+    };
+    pollStatus();
+    const timer = window.setInterval(pollStatus, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [activeQuery, sourceFilter, sortMode, loadStored]);
 
   const triggerFetch = useCallback(
@@ -108,6 +138,7 @@ export function useIntelData(activeSymbol: string) {
     fetchStats,
     errorMsg,
     setErrorMsg,
+    scheduler,
     triggerFetch,
   };
 }

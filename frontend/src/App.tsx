@@ -296,6 +296,7 @@ export function App() {
               total={intel.total}
               loading={intel.loading}
               fetching={intel.fetching}
+              lastAutoUpdate={intel.scheduler?.last_run_hhmm ?? null}
               onSortModeChange={intel.setSortMode}
               onQuickFetch={() => intel.triggerFetch(intel.activeQuery, intel.fetchSource)}
               onOpenDetail={handleOpenIntelDetail}
@@ -315,6 +316,7 @@ export function App() {
             fetching={intel.fetching}
             fetchStats={intel.fetchStats}
             errorMsg={intel.errorMsg}
+            scheduler={intel.scheduler}
             highlightedId={highlightedIntelId}
             onQueryInputChange={intel.setQueryInput}
             onFetchSourceChange={intel.setFetchSource}

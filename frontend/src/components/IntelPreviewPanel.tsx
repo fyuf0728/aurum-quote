@@ -7,6 +7,7 @@ interface IntelPreviewPanelProps {
   total: number;
   loading: boolean;
   fetching: boolean;
+  lastAutoUpdate: string | null;
   onSortModeChange: (m: IntelSortMode) => void;
   onQuickFetch: () => void;
   onOpenDetail: (itemId?: number) => void;
@@ -23,6 +24,7 @@ export function IntelPreviewPanel({
   total,
   loading,
   fetching,
+  lastAutoUpdate,
   onSortModeChange,
   onQuickFetch,
   onOpenDetail,
@@ -36,6 +38,7 @@ export function IntelPreviewPanel({
           <h2 className="right-panel-title">相关资讯与公告</h2>
           <span className="right-panel-sub mono">
             {activeQuery} · {total > 0 ? `共 ${total} 条` : "暂无缓存"}
+            {lastAutoUpdate ? ` · 上次自动更新于 ${lastAutoUpdate}` : ""}
           </span>
         </div>
         <button

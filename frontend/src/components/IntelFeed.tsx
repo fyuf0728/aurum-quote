@@ -6,6 +6,7 @@ import type {
   IntelSortMode,
   IntelSourceFilter,
   IntelViewMode,
+  SchedulerStatus,
 } from "../types/stock";
 
 interface IntelFeedProps {
@@ -20,6 +21,7 @@ interface IntelFeedProps {
   fetching: boolean;
   fetchStats: IntelFetchResult | null;
   errorMsg: string | null;
+  scheduler: SchedulerStatus | null;
   highlightedId: number | null;
   onQueryInputChange: (v: string) => void;
   onFetchSourceChange: (s: IntelFetchSource) => void;
@@ -47,6 +49,7 @@ export function IntelFeed({
   fetching,
   fetchStats,
   errorMsg,
+  scheduler,
   highlightedId,
   onQueryInputChange,
   onFetchSourceChange,
@@ -62,7 +65,17 @@ export function IntelFeed({
       <div className="intel-header">
         <div>
           <h2 className="intel-title">相关资讯与公告</h2>
-          <p className="intel-subtitle">支持按股票代码或关键词抓取新闻与公告，查看清洗前后文本对比</p>
+          <p className="intel-subtitle">
+            支持按股票代码或关键词抓取新闻与公告，查看清洗前后文本对比
+            {scheduler?.enabled && (
+              <span className="mono" style={{ marginLeft: 10, color: "var(--au-gold)" }}>
+                · 每 {scheduler.interval_minutes} 分钟自动抓取
+                {scheduler.last_run_hhmm
+                  ? ` · 上次自动更新于 ${scheduler.last_run_hhmm}`
+                  : " · 等待首次轮询"}
+              </span>
+            )}
+          </p>
         </div>
 
         <form
