@@ -158,14 +158,14 @@ export function IntelFeed({
               className={`seg-btn ${sortMode === "time" ? "active" : ""}`}
               onClick={() => onSortModeChange("time")}
             >
-              最新
+              按时间
             </button>
             <button
               type="button"
               className={`seg-btn ${sortMode === "hot" ? "active" : ""}`}
               onClick={() => onSortModeChange("hot")}
             >
-              热门
+              按热度
             </button>
           </div>
           <span className="mono" style={{ fontSize: 11.5, color: "var(--au-mute)" }}>
@@ -218,9 +218,13 @@ export function IntelFeed({
                 >
                   {viewMode === "raw" ? item.raw_title || item.title : item.title}
                 </a>
-                <span className="mono" style={{ fontSize: 11.5, color: "var(--au-mute)", whiteSpace: "nowrap" }}>
-                  {item.published_at}
-                </span>
+                {sortMode === "hot" ? (
+                  <span className="intel-hot-badge mono">热度 {item.hot_score}</span>
+                ) : (
+                  <span className="mono" style={{ fontSize: 11.5, color: "var(--au-mute)", whiteSpace: "nowrap" }}>
+                    {item.published_at}
+                  </span>
+                )}
               </div>
 
               <div className="intel-meta-row">
@@ -228,6 +232,7 @@ export function IntelFeed({
                   {sourceLabel(item.source)}
                 </span>
                 {item.media_name && <span>{item.media_name}</span>}
+                {sortMode === "hot" && <span>{item.published_at}</span>}
                 <span>代码 {item.stock_code}</span>
                 <span>指纹 {item.content_hash.slice(0, 10)}</span>
               </div>

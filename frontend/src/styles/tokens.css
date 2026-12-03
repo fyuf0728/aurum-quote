@@ -1003,6 +1003,17 @@ button, input {
   color: var(--au-green);
 }
 
+.intel-hot-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--au-gold);
+  background: var(--au-gold-soft);
+  border: 1px solid var(--au-hairline-gold);
+  white-space: nowrap;
+}
+
 .intel-clean-body {
   font-size: 13.5px;
   line-height: 1.7;

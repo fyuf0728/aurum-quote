@@ -80,6 +80,7 @@ export interface IntelItem {
   url: string;
   media_name: string;
   content_hash: string;
+  hot_score: number;
   published_at: string;
   fetched_at: string;
 }

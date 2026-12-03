@@ -43,4 +43,12 @@ def test_intel_fetch_and_list_endpoints(tmp_path: Path, monkeypatch) -> None:
 
     q_hot = client.get("/api/intel?query=600519&source=eastmoney_news&sort=hot")
     assert q_hot.status_code == 200
-    assert q_hot.json()["total"] == 13
+    hot_items = q_hot.json()["items"]
+    assert len(hot_items) == 13
+    scores = [item["hot_score"] for item in hot_items]
+    assert scores == sorted(scores, reverse=True)
+    assert max(scores) > min(scores)
+    # Hot ranking should differ from pure chronological order
+    time_ids = [item["id"] for item in data_time["items"]]
+    hot_ids = [item["id"] for item in hot_items]
+    assert hot_ids != time_ids

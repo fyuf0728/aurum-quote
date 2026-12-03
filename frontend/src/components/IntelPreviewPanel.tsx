@@ -1,7 +1,8 @@
-import type { IntelItem } from "../types/stock";
+import type { IntelItem, IntelSortMode } from "../types/stock";
 
 interface IntelPreviewPanelProps {
   activeQuery: string;
+  sortMode: IntelSortMode;
   items: IntelItem[];
   total: number;
   loading: boolean;
@@ -16,6 +17,7 @@ function shortSource(src: string): string {
 
 export function IntelPreviewPanel({
   activeQuery,
+  sortMode,
   items,
   total,
   loading,
@@ -73,7 +75,11 @@ export function IntelPreviewPanel({
                 <span className={`intel-source-badge ${item.source === "cninfo_ann" ? "ann" : ""}`}>
                   {shortSource(item.source)}
                 </span>
-                <span className="mono">{item.published_at}</span>
+                {sortMode === "hot" ? (
+                  <span className="intel-hot-badge mono">热度 {item.hot_score}</span>
+                ) : (
+                  <span className="mono">{item.published_at}</span>
+                )}
               </div>
               <div className="right-preview-title">{item.title}</div>
               <p className="right-preview-excerpt">{item.clean_content}</p>

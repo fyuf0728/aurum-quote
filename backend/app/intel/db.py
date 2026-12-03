@@ -1,13 +1,103 @@
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from app.intel.cleaner import CleanedIntelItem
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "intel.db"
+CN_TZ = timezone(timedelta(hours=8))
+
+# Common A-share code -> aliases so title relevance matches Chinese stock names
+STOCK_ALIASES: dict[str, list[str]] = {
+    "600519": ["600519", "贵州茅台", "茅台"],
+    "000001": ["000001", "平安银行", "平安"],
+    "300750": ["300750", "宁德时代", "宁德"],
+    "399001": ["399001", "深证成指", "深成指"],
+    "000858": ["000858", "五粮液"],
+    "601318": ["601318", "中国平安", "平安"],
+    "600036": ["600036", "招商银行", "招行"],
+    "002594": ["002594", "比亚迪"],
+}
+
+CATALYST_KEYWORDS: list[str] = [
+    "分红", "派现", "利润分配", "业绩", "财报", "年报", "季报", "预增",
+    "回购", "增持", "减持", "涨停", "跌停", "大宗交易", "融资", "主力",
+    "净流入", "重大", "并购", "重组", "突破", "回应", "大客户",
+]
+
+TIER1_MEDIA: set[str] = {
+    "巨潮资讯网", "证券时报", "证券时报网", "人民财讯", "央广财经",
+    "21世纪经济报道", "财联社", "上海证券报", "中国证券报", "蓝鲸财经", "蓝鲸新闻",
+}
+
+
+def compute_hot_score(row: dict[str, Any], query: str | None = None) -> int:
+    """
+    Compute a transparent 0-100 heat score combining:
+      1) Title relevance to stock code/aliases (+35 max)
+      2) Body mention density (+15 max)
+      3) Financial event/catalyst keywords (+24 max)
+      4) Freshness recency (+18 max)
+      5) Source/media authority (+8 max)
+    """
+    title = str(row.get("title") or "")
+    body = str(row.get("clean_content") or "")
+    title_low = title.lower()
+    body_low = body.lower()
+
+    code = str(row.get("stock_code") or "").strip()
+    aliases = list(STOCK_ALIASES.get(code, [code])) if code else []
+    if query and query.strip().lower() not in [a.lower() for a in aliases]:
+        aliases.append(query.strip())
+
+    # 1. Title hit on stock code or name alias
+    title_hit = any(a and a.lower() in title_low for a in aliases)
+    score = 35 if title_hit else 8
+
+    # 2. Body mention count
+    body_hits = sum(body_low.count(a.lower()) for a in aliases if a)
+    score += min(15, body_hits * 5)
+
+    # 3. Catalyst keywords (higher weight when in title)
+    cat_score = 0
+    for kw in CATALYST_KEYWORDS:
+        if kw in title:
+            cat_score += 8
+        elif kw in body:
+            cat_score += 3
+    score += min(24, cat_score)
+
+    # 4. Recency decay
+    pub_str = str(row.get("published_at") or "")
+    recency = 4
+    try:
+        pub_dt = datetime.strptime(pub_str[:16], "%Y-%m-%d %H:%M").replace(tzinfo=CN_TZ)
+        age_hours = max(0.0, (datetime.now(CN_TZ) - pub_dt).total_seconds() / 3600.0)
+        if age_hours <= 24:
+            recency = 18
+        elif age_hours <= 72:
+            recency = 13
+        elif age_hours <= 168:
+            recency = 8
+        else:
+            recency = 3
+    except ValueError:
+        recency = 6
+    score += recency
+
+    # 5. Source authority
+    if row.get("source") == "cninfo_ann":
+        score += 8
+    elif str(row.get("media_name") or "") in TIER1_MEDIA:
+        score += 6
+    else:
+        score += 3
+
+    return max(10, min(99, int(score)))
 
 
 @dataclass
@@ -176,15 +266,12 @@ class IntelRepository:
         with self._connect() as conn:
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
 
-        if sort == "hot" and query:
-            kw = query.strip().lower()
+        for r in rows:
+            r["hot_score"] = compute_hot_score(r, query=query)
+
+        if sort == "hot":
             rows.sort(
-                key=lambda r: (
-                    (5 if kw in r["title"].lower() else 0)
-                    + (2 if kw in r["clean_content"].lower() else 0)
-                    + (3 if r["source"] == "cninfo_ann" else 1),
-                    r["published_at"],
-                ),
+                key=lambda r: (r["hot_score"], r["published_at"], r["id"]),
                 reverse=True,
             )
         return rows

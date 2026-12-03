@@ -291,6 +291,7 @@ export function App() {
 
             <IntelPreviewPanel
               activeQuery={intel.activeQuery}
+              sortMode={intel.sortMode}
               items={intel.items}
               total={intel.total}
               loading={intel.loading}
