@@ -296,6 +296,7 @@ export function App() {
               total={intel.total}
               loading={intel.loading}
               fetching={intel.fetching}
+              onSortModeChange={intel.setSortMode}
               onQuickFetch={() => intel.triggerFetch(intel.activeQuery, intel.fetchSource)}
               onOpenDetail={handleOpenIntelDetail}
             />

@@ -13,7 +13,7 @@ interface LeftSidebarProps {
 const NAV_ITEMS: { id: NavSectionId; label: string }[] = [
   { id: "section-overview", label: "行情概览" },
   { id: "section-metrics", label: "核心盘口" },
-  { id: "section-intel", label: "资讯与公告" },
+  { id: "section-intel", label: "相关资讯与公告" },
 ];
 
 export function LeftSidebar({

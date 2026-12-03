@@ -58,10 +58,10 @@ export function IntelFeed({
   const [viewMode, setViewMode] = useState<IntelViewMode>("compare");
 
   return (
-    <section id="section-intel" className="intel-section" aria-label="个股资讯与公告详情">
+    <section id="section-intel" className="intel-section" aria-label="相关资讯与公告详情">
       <div className="intel-header">
         <div>
-          <h2 className="intel-title">个股资讯与公告</h2>
+          <h2 className="intel-title">相关资讯与公告</h2>
           <p className="intel-subtitle">支持按股票代码或关键词抓取新闻与公告，查看清洗前后文本对比</p>
         </div>
 
