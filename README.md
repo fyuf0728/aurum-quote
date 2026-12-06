@@ -15,6 +15,10 @@
 - **确定性 Mock 引擎 + 真实源热插拔**：默认 `DATA_SOURCE=mock` 零限流、零崩溃（未知代码按 `SHA-256` 种子生成稳定走势）；设置 `DATA_SOURCE=real` 并安装 `yfinance` 即可无缝切换真实行情，异常自动降级回 Mock。
 - **Apple 扁平 × 黑金克制美学**：纯黑 `#000000` 画布、1px 发丝线网格、零 `box-shadow`、`< 8%` 香槟金 `#D4AF6A` 点缀、`tabular-nums` 等宽防抖数字。
 - **TradingView Lightweight Charts 交互图表**：支持分时面积线 / K 线蜡烛图、`1D / 5D / 1M / 1Y` 周期、实时十字光标 OHLCV 读数及 A 股（红涨绿跌）/ 国际（绿涨红跌）一键切换。
+- **真实 A 股场外资讯与公告流水线（阶段 2）**：
+  - 接入 **东方财富个股新闻** 与 **巨潮资讯网（CNINFO）官方公告** 双真实免 Cookie 数据源，支持 6 位代码及中文关键词检索；
+  - 内置文本清洗引擎（剥离 HTML 标签、全角空白与「文章来源/免责声明」噪点，统一时间与代码格式）及 SQLite 双层幂等去重（`SHA-256` 唯一索引 + 正文前 80 字近重复指纹），同时留存 `raw_content` 与 `clean_content` 供前端对比查看；
+  - 支持每 5 分钟后台定时自动轮询自选股、按时间 / 按热度排序（含悬浮打分明细），以及三栏布局（左侧导航 + 首屏右侧 4 条精简预览 + 下方完整对比详情区）。
 - **冷启动与健壮性保障**：首页预热 `/api/v1/health`，请求耗时超过 2.5 秒自动提示状态，底部支持一键展开查看后端原始 JSON 响应。
 
 ---
@@ -23,20 +27,24 @@
 
 ```text
 aurum-quote/
-├── docs/api-contract.md        # 标准化 REST JSON 契约文档
-├── backend/                    # 后端服务 (FastAPI + Pydantic v2)
+├── docs/api-contract.md        # 标准化 REST JSON 契约文档（含行情与场外情报接口）
+├── backend/                    # 后端服务 (FastAPI + Pydantic v2 + SQLite)
 │   ├── app/
-│   │   ├── main.py             # CORS + 60s TTL 缓存 + 4 大接口 + 单端口静态托管
+│   │   ├── main.py             # CORS + 60s TTL 缓存 + 行情/情报接口 + 单端口静态托管
 │   │   ├── normalizer.py       # 多市场股票代码宽容归一化器
 │   │   ├── schemas.py          # Pydantic v2 模型
-│   │   └── adapters/           # MockDataAdapter & RealDataAdapter
-│   ├── tests/test_api.py       # Pytest 接口自动化测试
+│   │   ├── adapters/           # MockDataAdapter & RealDataAdapter
+│   │   └── intel/              # 阶段 2: adapter.py, cleaner.py, db.py, pipeline.py, scheduler.py
+│   ├── adapter.py              # CP1 命令行抓取快捷入口
+│   ├── pipeline.py             # CP2 命令行清洗入库快捷入口
+│   ├── tests/                  # Pytest 14 项接口与清洗去重自动化测试
 │   └── requirements.txt
 └── frontend/                   # 前端应用 (React 19 + Vite + TypeScript)
     ├── src/
-    │   ├── components/         # TopNav, QuoteHero, StockChart, MetricsGrid
+    │   ├── components/         # TopNav, LeftSidebar, QuoteHero, StockChart, MetricsGrid, IntelPreviewPanel, IntelFeed
+    │   ├── hooks/              # useIntelData.ts (右侧预览与下方详情共享状态 + 定时轮询同步)
     │   ├── services/api.ts     # AbortController 防竞态 + 超时封装
-    │   └── styles/tokens.css   # Obsidian-Gold 设计 Token
+    │   └── styles/tokens.css   # Obsidian-Gold 设计 Token 与三栏响应式布局
     └── package.json
 ```
 

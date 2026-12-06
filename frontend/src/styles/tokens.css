@@ -1049,6 +1049,11 @@ button, input {
   pointer-events: none;
 }
 
+.right-intel-panel .intel-hot-badge[data-tooltip]:hover::after {
+  white-space: normal;
+  width: 248px;
+}
+
 .intel-clean-body {
   font-size: 13.5px;
   line-height: 1.7;

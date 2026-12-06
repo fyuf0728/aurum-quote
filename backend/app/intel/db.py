@@ -255,6 +255,11 @@ class IntelRepository:
             clauses.append("source = ?")
             params.append(source)
 
+        clamped_limit = max(1, min(limit, 200))
+        # When sorting by heat, fetch a wider candidate pool before ranking so
+        # high-heat items aren't truncated prematurely by chronological SQL LIMIT.
+        sql_limit = max(clamped_limit * 4, 200) if sort == "hot" else clamped_limit
+
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"""
             SELECT id, stock_code, source, title, raw_title,
@@ -265,7 +270,7 @@ class IntelRepository:
             ORDER BY published_at DESC, id DESC
             LIMIT ?
         """
-        params.append(max(1, min(limit, 200)))
+        params.append(sql_limit)
 
         with self._connect() as conn:
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
@@ -280,6 +285,7 @@ class IntelRepository:
                 key=lambda r: (r["hot_score"], r["published_at"], r["id"]),
                 reverse=True,
             )
+            rows = rows[:clamped_limit]
         return rows
 
     def count_items(self, stock_code: str | None = None) -> int:

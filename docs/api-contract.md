@@ -80,3 +80,35 @@ Render 存活探针与前端冷启动预热接口。
   "meta": { "adapter": "mock_preset", "is_mock": true, "cached": false }
 }
 ```
+
+---
+
+## 阶段 2 新增：A 股场外资讯与公告接口
+
+## 5. `POST /api/intel/fetch`
+触发真实场外源（东方财富个股新闻 / 巨潮官方公告 / 多源聚合）抓取、HTML 与模板去噪、双层幂等去重并入库 SQLite。
+
+```json
+// Request
+{ "query": "600519", "source": "all", "limit": 15 }
+
+// Response
+{
+  "query": "600519",
+  "source": "all",
+  "fetched": 25,
+  "inserted": 23,
+  "skipped": 2,
+  "skipped_hash": 0,
+  "skipped_body_dup": 2,
+  "total_stored": 23,
+  "sources_used": ["eastmoney_news", "cninfo_ann"],
+  "errors": []
+}
+```
+
+## 6. `GET /api/intel?query=600519&source=all&sort=time|hot&limit=50`
+读取已结构化存储的双字段（`raw_content` / `clean_content`）记录，支持来源过滤及热度排序（返回 `hot_score` 与 `hot_breakdown` 透明明细）。
+
+## 7. `GET /api/intel/scheduler` & `POST /api/intel/scheduler/run`
+查看每 5 分钟后台定时轮询自选股状态（`last_run_hhmm`、`next_run_at`、`run_count`、`last_summary`）或手动触发一次轮询。

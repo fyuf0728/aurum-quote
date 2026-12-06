@@ -56,6 +56,11 @@ def test_intel_fetch_and_list_endpoints(tmp_path: Path, monkeypatch) -> None:
     hot_ids = [item["id"] for item in hot_items]
     assert hot_ids != time_ids
 
+    # Small limit with sort=hot must still return global top-heat items, not top-N recent
+    q_hot_top2 = client.get("/api/intel?query=600519&source=eastmoney_news&sort=hot&limit=2")
+    assert q_hot_top2.status_code == 200
+    assert [x["id"] for x in q_hot_top2.json()["items"]] == hot_ids[:2]
+
 
 def test_intel_scheduler_status_and_manual_run(tmp_path: Path, monkeypatch) -> None:
     db_file = tmp_path / "sched_intel.db"
