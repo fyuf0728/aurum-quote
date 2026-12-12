@@ -43,9 +43,24 @@ export function formatPe(pe: number | null | undefined): string {
   return `${pe.toFixed(2)}x`;
 }
 
+export function formatIndicator(
+  val: number | null | undefined,
+  digits = 2
+): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return val.toFixed(digits);
+}
+
+export function formatBeijingAxisTick(tsSeconds: number, showDate: boolean): string {
+  // Format UNIX epoch seconds explicitly in Asia/Shanghai (UTC+8)
+  const d = new Date((tsSeconds + 8 * 3600) * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hhmm = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  if (!showDate) return hhmm;
+  return `${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${hhmm}`;
+}
+
 export function formatChartTime(time: number | string): string {
   if (typeof time === "string") return time;
-  const d = new Date(time * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return formatBeijingAxisTick(time, true);
 }

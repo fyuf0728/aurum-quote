@@ -44,7 +44,7 @@ export function QuoteHero({
             {quote.symbol} · {quote.exchange}
           </span>
           {meta && (
-            <span className="hero-tag">
+            <span className={`hero-tag ${meta.is_mock ? "" : "live"}`}>
               {meta.is_mock ? `SIMULATED · ${meta.adapter.toUpperCase()}` : `LIVE · ${meta.adapter.toUpperCase()}`}
               {meta.cached ? " · CACHED" : ""}
             </span>

@@ -3,7 +3,8 @@ from pydantic import BaseModel, Field
 
 T = TypeVar("T")
 
-RangeLiteral = Literal["1D", "5D", "1M", "1Y"]
+RangeLiteral = Literal["1D", "5D", "1M", "3M", "1Y"]
+CompareBenchmarkLiteral = Literal["none", "SH000300", "SH000001"]
 
 
 class ResponseMeta(BaseModel):
@@ -68,6 +69,98 @@ class HistoryPoint(BaseModel):
     low: float
     close: float
     volume: int
+    ma5: float | None = None
+    ma10: float | None = None
+    ma20: float | None = None
+    ma60: float | None = None
+    boll_upper: float | None = None
+    boll_mid: float | None = None
+    boll_lower: float | None = None
+    macd_dif: float | None = None
+    macd_dea: float | None = None
+    macd_hist: float | None = None
+    rsi6: float | None = None
+    rsi12: float | None = None
+    rsi24: float | None = None
+
+
+class IndicatorSummary(BaseModel):
+    ma5: float | None = None
+    ma10: float | None = None
+    ma20: float | None = None
+    ma60: float | None = None
+    boll_upper: float | None = None
+    boll_mid: float | None = None
+    boll_lower: float | None = None
+    macd_dif: float | None = None
+    macd_dea: float | None = None
+    macd_hist: float | None = None
+    rsi6: float | None = None
+    rsi12: float | None = None
+    rsi24: float | None = None
+    ma_signal: str = "数据不足"
+    macd_signal: str = "数据不足"
+    rsi_signal: str = "数据不足"
+
+
+class ChartMarker(BaseModel):
+    time: int | str
+    kind: Literal["limit_up", "limit_down", "vol_spike", "limit_up_vol", "limit_down_vol"]
+    label: str
+    position: Literal["aboveBar", "belowBar"]
+    detail: str
+    pct_change: float | None = None
+    vol_ratio: float | None = None
+
+
+class KitFeatureSnapshot(BaseModel):
+    as_of: str
+    r_gap: float
+    r_body: float
+    r_up: float
+    r_dn: float
+    v_rel: float
+    vol_20d_ann_pct: float | None = None
+    up_ratio_20d_pct: float | None = None
+    limit_up_count: int = 0
+    limit_down_count: int = 0
+    vol_spike_count: int = 0
+
+
+class BenchmarkPoint(BaseModel):
+    time: str
+    stock_pct: float
+    benchmark_pct: float
+
+
+class BenchmarkComparison(BaseModel):
+    benchmark_symbol: str
+    benchmark_name: str
+    stock_return_pct: float
+    benchmark_return_pct: float
+    excess_return_pct: float
+    points: list[BenchmarkPoint]
+
+
+class MoneyFlowDay(BaseModel):
+    date: str
+    close: float
+    change_pct: float
+    net_amount: float
+    net_ratio_pct: float
+    main_net: float
+    super_large_net: float
+    large_net: float
+    medium_net: float
+    small_net: float
+
+
+class StockMoneyFlowData(BaseModel):
+    symbol: str
+    supported: bool
+    note: str | None = None
+    latest: MoneyFlowDay | None = None
+    days: list[MoneyFlowDay] = Field(default_factory=list)
 
 
 class StockHistoryData(BaseModel):
@@ -75,6 +168,10 @@ class StockHistoryData(BaseModel):
     range: RangeLiteral
     interval: str
     points: list[HistoryPoint]
+    indicators: IndicatorSummary | None = None
+    markers: list[ChartMarker] = Field(default_factory=list)
+    kit_features: KitFeatureSnapshot | None = None
+    benchmark: BenchmarkComparison | None = None
 
 
 IntelSourceRequest = Literal["eastmoney", "cninfo", "all"]

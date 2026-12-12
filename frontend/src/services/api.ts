@@ -1,5 +1,6 @@
 import type {
   ApiEnvelope,
+  CompareBenchmark,
   IntelFetchResult,
   IntelFetchSource,
   IntelListResult,
@@ -7,6 +8,7 @@ import type {
   IntelSourceFilter,
   SchedulerStatus,
   StockHistoryData,
+  StockMoneyFlowData,
   StockQuote,
   StockSearchData,
   TimeRange,
@@ -85,12 +87,30 @@ export function fetchStockQuote(symbol: string, signal?: AbortSignal) {
 export function fetchStockHistory(
   symbol: string,
   range: TimeRange,
+  compare: CompareBenchmark = "none",
   signal?: AbortSignal
 ) {
   const encoded = encodeURIComponent(symbol.trim());
+  const params = new URLSearchParams({ range });
+  if (compare !== "none") {
+    params.set("compare", compare);
+  }
   return requestJson<ApiEnvelope<StockHistoryData>>(
-    `/api/v1/stocks/${encoded}/history?range=${range}`,
+    `/api/v1/stocks/${encoded}/history?${params.toString()}`,
     signal
+  );
+}
+
+export function fetchStockMoneyFlow(
+  symbol: string,
+  days = 10,
+  signal?: AbortSignal
+) {
+  const encoded = encodeURIComponent(symbol.trim());
+  return requestJson<ApiEnvelope<StockMoneyFlowData>>(
+    `/api/v1/stocks/${encoded}/moneyflow?days=${days}`,
+    signal,
+    15_000
   );
 }
 

@@ -1,4 +1,8 @@
-export type NavSectionId = "section-overview" | "section-metrics" | "section-intel";
+export type NavSectionId =
+  | "section-overview"
+  | "section-metrics"
+  | "section-quant"
+  | "section-intel";
 
 interface LeftSidebarProps {
   activeSection: NavSectionId;
@@ -13,6 +17,7 @@ interface LeftSidebarProps {
 const NAV_ITEMS: { id: NavSectionId; label: string }[] = [
   { id: "section-overview", label: "行情概览" },
   { id: "section-metrics", label: "核心盘口" },
+  { id: "section-quant", label: "资金与量化特征" },
   { id: "section-intel", label: "相关资讯与公告" },
 ];
 

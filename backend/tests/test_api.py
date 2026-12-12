@@ -21,7 +21,8 @@ def test_symbol_normalization_and_preset_quote() -> None:
     assert body["code"] == 0
     assert body["data"]["symbol"] == "SH600519"
     assert body["data"]["name"] == "贵州茅台"
-    assert body["meta"]["is_mock"] is True
+    assert body["data"]["price"] > 0
+    assert body["meta"]["adapter"] in ("tencent_live", "akshare_live", "mock_preset")
 
 
 def test_hk_and_us_normalization() -> None:
@@ -44,12 +45,16 @@ def test_deterministic_unknown_symbol() -> None:
 
 
 def test_history_all_ranges() -> None:
-    for rng in ("1D", "5D", "1M", "1Y"):
+    for rng in ("1D", "5D", "1M", "3M", "1Y"):
         res = client.get(f"/api/v1/stocks/NVDA/history?range={rng}")
         assert res.status_code == 200
-        pts = res.json()["data"]["points"]
+        data = res.json()["data"]
+        pts = data["points"]
         assert len(pts) >= 20
         assert all(p["high"] >= p["low"] for p in pts)
+        assert data["indicators"] is not None
+        assert pts[-1]["macd_dif"] is not None
+        assert pts[-1]["rsi6"] is not None
 
 
 def test_search_stocks() -> None:

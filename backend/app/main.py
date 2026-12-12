@@ -18,7 +18,9 @@ from app.intel.db import DEFAULT_DB_PATH, IntelRepository
 from app.intel.pipeline import run_ingest_with_report
 from app.intel.scheduler import IntelScheduler
 from app.normalizer import normalize_symbol
+from app.quant.indicators import build_benchmark_comparison
 from app.schemas import (
+    CompareBenchmarkLiteral,
     Envelope,
     HealthResponse,
     IntelFetchRequest,
@@ -31,11 +33,12 @@ from app.schemas import (
     ResponseMeta,
     SchedulerStatusResponse,
     StockHistoryData,
+    StockMoneyFlowData,
     StockQuote,
     StockSearchData,
 )
 
-DATA_SOURCE = os.getenv("DATA_SOURCE", "mock").strip().lower()
+DATA_SOURCE = os.getenv("DATA_SOURCE", "real").strip().lower()
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "60"))
 ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "*")
 
@@ -158,17 +161,27 @@ def get_stock_quote(symbol: str) -> Envelope[StockQuote]:
     )
 
 
+_BENCHMARK_NAMES: dict[str, str] = {
+    "SH000300": "沪深300",
+    "SH000001": "上证指数",
+}
+
+
 @app.get("/api/v1/stocks/{symbol}/history", response_model=Envelope[StockHistoryData], tags=["Stocks"])
 def get_stock_history(
     symbol: str,
-    range: RangeLiteral = Query(default="1D", description="Timeframe: 1D | 5D | 1M | 1Y"),
+    range: RangeLiteral = Query(default="1D", description="Timeframe: 1D | 5D | 1M | 3M | 1Y"),
+    compare: CompareBenchmarkLiteral = Query(
+        default="none",
+        description="Optional benchmark comparison on daily ranges: none | SH000300 | SH000001",
+    ),
 ) -> Envelope[StockHistoryData]:
     try:
         norm = normalize_symbol(symbol)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    cache_key = f"history:{norm.symbol}:{range}"
+    cache_key = f"history:{norm.symbol}:{range}:{compare}"
     cached = _cache_get(cache_key)
     if cached is not None:
         history_data, adapter_name, is_mock = cached
@@ -178,9 +191,64 @@ def get_stock_history(
         )
 
     history_data, adapter_name, is_mock = _adapter.get_history(norm, range)
+
+    if compare != "none" and range in ("1M", "3M", "1Y"):
+        bench_cache_key = f"history:{compare}:{range}:none"
+        bench_cached = _cache_get(bench_cache_key)
+        if bench_cached is not None:
+            bench_history = bench_cached[0]
+        else:
+            bench_norm = normalize_symbol(compare)
+            bench_history, bench_adapter, bench_mock = _adapter.get_history(bench_norm, range)
+            _cache_set(bench_cache_key, (bench_history, bench_adapter, bench_mock))
+
+        comparison = build_benchmark_comparison(
+            stock_points=history_data.points,
+            benchmark_points=bench_history.points,
+            benchmark_symbol=compare,
+            benchmark_name=_BENCHMARK_NAMES.get(compare, compare),
+        )
+        history_data = history_data.model_copy(update={"benchmark": comparison})
+
     _cache_set(cache_key, (history_data, adapter_name, is_mock))
     return Envelope(
         data=history_data,
+        meta=ResponseMeta(adapter=adapter_name, is_mock=is_mock, cached=False),
+    )
+
+
+@app.get("/api/v1/stocks/{symbol}/moneyflow", response_model=Envelope[StockMoneyFlowData], tags=["Stocks"])
+def get_stock_moneyflow(
+    symbol: str,
+    days: int = Query(default=10, ge=5, le=20),
+) -> Envelope[StockMoneyFlowData]:
+    try:
+        norm = normalize_symbol(symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cache_key = f"moneyflow:{norm.symbol}:{days}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        flow_data, adapter_name, is_mock = cached
+        return Envelope(
+            data=flow_data,
+            meta=ResponseMeta(adapter=adapter_name, is_mock=is_mock, cached=True),
+        )
+
+    if isinstance(_adapter, RealDataAdapter):
+        flow_data, adapter_name, is_mock = _adapter.get_money_flow(norm, days=days)
+    else:
+        flow_data = StockMoneyFlowData(
+            symbol=norm.symbol,
+            supported=False,
+            note="当前处于本地模拟模式，切换为真实行情源后可查看实时主力资金流向。",
+        )
+        adapter_name, is_mock = "mock_preset", True
+
+    _cache_set(cache_key, (flow_data, adapter_name, is_mock))
+    return Envelope(
+        data=flow_data,
         meta=ResponseMeta(adapter=adapter_name, is_mock=is_mock, cached=False),
     )
 

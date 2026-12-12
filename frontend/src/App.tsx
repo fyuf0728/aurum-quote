@@ -3,27 +3,39 @@ import { IntelFeed } from "./components/IntelFeed";
 import { IntelPreviewPanel } from "./components/IntelPreviewPanel";
 import { LeftSidebar, type NavSectionId } from "./components/LeftSidebar";
 import { MetricsGrid } from "./components/MetricsGrid";
+import { QuantInsightsSection } from "./components/QuantInsightsSection";
 import { QuoteHero } from "./components/QuoteHero";
 import { StockChart } from "./components/StockChart";
 import { TopNav } from "./components/TopNav";
 import { useIntelData } from "./hooks/useIntelData";
-import { fetchStockHistory, fetchStockQuote, pingHealth } from "./services/api";
+import {
+  fetchStockHistory,
+  fetchStockMoneyFlow,
+  fetchStockQuote,
+  pingHealth,
+} from "./services/api";
 import type {
   ApiEnvelope,
+  BenchmarkComparison,
+  ChartMarker,
   ChartMode,
+  CompareBenchmark,
   HistoryPoint,
+  IndicatorSummary,
+  KitFeatureSnapshot,
   ResponseMeta,
+  StockMoneyFlowData,
   StockQuote,
   TimeRange,
 } from "./types/stock";
 
 const QUICK_TICKERS = [
   { symbol: "SH600519", label: "贵州茅台" },
-  { symbol: "SZ399001", label: "深证成指" },
   { symbol: "SZ300750", label: "宁德时代" },
-  { symbol: "AAPL", label: "Apple" },
-  { symbol: "NVDA", label: "NVIDIA" },
-  { symbol: "HK00700", label: "腾讯控股" },
+  { symbol: "SZ000001", label: "平安银行" },
+  { symbol: "SH601318", label: "中国平安" },
+  { symbol: "SZ002594", label: "比亚迪" },
+  { symbol: "SH600036", label: "招商银行" },
 ];
 
 const COLOR_STORAGE_KEY = "aurum_cn_color_mode";
@@ -50,8 +62,9 @@ function loadRecentSymbols(): string[] {
 
 export function App() {
   const [symbol, setSymbol] = useState("SH600519");
-  const [range, setRange] = useState<TimeRange>("1D");
-  const [chartMode, setChartMode] = useState<ChartMode>("area");
+  const [range, setRange] = useState<TimeRange>("3M");
+  const [chartMode, setChartMode] = useState<ChartMode>("candle");
+  const [compare, setCompare] = useState<CompareBenchmark>("none");
   const [cnColorMode, setCnColorMode] = useState<boolean>(loadColorPref);
   const [recentSymbols, setRecentSymbols] = useState<string[]>(loadRecentSymbols);
   const [activeSection, setActiveSection] = useState<NavSectionId>("section-overview");
@@ -61,6 +74,12 @@ export function App() {
   const [quoteEnvelope, setQuoteEnvelope] = useState<ApiEnvelope<StockQuote> | null>(null);
   const [meta, setMeta] = useState<ResponseMeta | null>(null);
   const [points, setPoints] = useState<HistoryPoint[]>([]);
+  const [indicators, setIndicators] = useState<IndicatorSummary | null>(null);
+  const [markers, setMarkers] = useState<ChartMarker[]>([]);
+  const [kitFeatures, setKitFeatures] = useState<KitFeatureSnapshot | null>(null);
+  const [benchmark, setBenchmark] = useState<BenchmarkComparison | null>(null);
+  const [moneyFlow, setMoneyFlow] = useState<StockMoneyFlowData | null>(null);
+  const [moneyFlowLoading, setMoneyFlowLoading] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [wakingBackend, setWakingBackend] = useState(false);
@@ -80,7 +99,12 @@ export function App() {
 
   // Track active navigation section on scroll
   useEffect(() => {
-    const ids: NavSectionId[] = ["section-overview", "section-metrics", "section-intel"];
+    const ids: NavSectionId[] = [
+      "section-overview",
+      "section-metrics",
+      "section-quant",
+      "section-intel",
+    ];
     const onScroll = () => {
       const offset = window.scrollY + 120;
       let current: NavSectionId = "section-overview";
@@ -123,64 +147,93 @@ export function App() {
     }
   }, []);
 
-  const loadMarketData = useCallback(async (targetSymbol: string, targetRange: TimeRange) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+  const loadMarketData = useCallback(
+    async (targetSymbol: string, targetRange: TimeRange, targetCompare: CompareBenchmark) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-    setLoading(true);
-    setErrorMsg(null);
-    setWakingBackend(false);
+      setLoading(true);
+      setErrorMsg(null);
+      setWakingBackend(false);
 
-    const wakeTimer = window.setTimeout(() => {
-      setWakingBackend(true);
-    }, 2500);
+      const wakeTimer = window.setTimeout(() => {
+        setWakingBackend(true);
+      }, 2500);
 
-    try {
-      const [quoteRes, historyRes] = await Promise.all([
-        fetchStockQuote(targetSymbol, controller.signal),
-        fetchStockHistory(targetSymbol, targetRange, controller.signal),
-      ]);
+      try {
+        const [quoteRes, historyRes] = await Promise.all([
+          fetchStockQuote(targetSymbol, controller.signal),
+          fetchStockHistory(targetSymbol, targetRange, targetCompare, controller.signal),
+        ]);
 
-      if (controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
 
-      const canonical = quoteRes.payload.data.symbol;
-      setQuote(quoteRes.payload.data);
-      setQuoteEnvelope(quoteRes.payload);
-      setMeta(quoteRes.payload.meta);
-      setPoints(historyRes.payload.data.points);
-      setLastEndpoint(`/api/v1/stocks/${canonical}/quote`);
-      setLastElapsedMs(quoteRes.elapsedMs);
+        const canonical = quoteRes.payload.data.symbol;
+        setQuote(quoteRes.payload.data);
+        setQuoteEnvelope(quoteRes.payload);
+        setMeta(quoteRes.payload.meta);
+        setPoints(historyRes.payload.data.points);
+        setIndicators(historyRes.payload.data.indicators ?? null);
+        setMarkers(historyRes.payload.data.markers ?? []);
+        setKitFeatures(historyRes.payload.data.kit_features ?? null);
+        setBenchmark(historyRes.payload.data.benchmark ?? null);
+        setLastEndpoint(`/api/v1/stocks/${canonical}/quote`);
+        setLastElapsedMs(quoteRes.elapsedMs);
 
-      if (canonical !== targetSymbol) {
-        setSymbol(canonical);
-      }
-
-      setRecentSymbols((prev) => {
-        const next = [canonical, ...prev.filter((s) => s !== canonical)].slice(0, 6);
-        try {
-          localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
+        if (canonical !== targetSymbol) {
+          setSymbol(canonical);
         }
-        return next;
-      });
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const msg = err instanceof Error ? err.message : "无法连接到行情后端服务";
-      setErrorMsg(`后端请求失败：${msg}。请确认 FastAPI 服务已启动或稍后重试。`);
-    } finally {
-      window.clearTimeout(wakeTimer);
-      if (!controller.signal.aborted) {
-        setLoading(false);
-        setWakingBackend(false);
+
+        setRecentSymbols((prev) => {
+          const next = [canonical, ...prev.filter((s) => s !== canonical)].slice(0, 6);
+          try {
+            localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const msg = err instanceof Error ? err.message : "无法连接到行情后端服务";
+        setErrorMsg(`后端请求失败：${msg}。请确认 FastAPI 服务已启动或稍后重试。`);
+      } finally {
+        window.clearTimeout(wakeTimer);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setWakingBackend(false);
+        }
       }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
-    loadMarketData(symbol, range);
-  }, [symbol, range, loadMarketData]);
+    loadMarketData(symbol, range, compare);
+  }, [symbol, range, compare, loadMarketData]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setMoneyFlowLoading(true);
+    fetchStockMoneyFlow(symbol, 10, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setMoneyFlow(res.payload.data);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMoneyFlow(null);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setMoneyFlowLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [symbol]);
 
   const handleToggleColor = () => {
     setCnColorMode((prev) => {
@@ -192,6 +245,18 @@ export function App() {
       }
       return next;
     });
+  };
+
+  const handleRangeChange = (nextRange: TimeRange) => {
+    setRange(nextRange);
+    if (nextRange === "1D" || nextRange === "5D") {
+      setCompare("none");
+    }
+    if (nextRange === "1D") {
+      setChartMode("area");
+    } else if (nextRange === "1M" || nextRange === "3M" || nextRange === "1Y") {
+      setChartMode("candle");
+    }
   };
 
   return (
@@ -237,7 +302,7 @@ export function App() {
               <button
                 type="button"
                 className="banner-btn"
-                onClick={() => loadMarketData(symbol, range)}
+                onClick={() => loadMarketData(symbol, range, compare)}
               >
                 重试连接
               </button>
@@ -268,17 +333,25 @@ export function App() {
                 meta={meta}
                 loading={loading}
                 cnColorMode={cnColorMode}
-                onRefresh={() => loadMarketData(symbol, range)}
+                onRefresh={() => loadMarketData(symbol, range, compare)}
               />
 
               <StockChart
+                symbol={symbol}
+                stockName={quote?.name}
                 points={points}
+                indicators={indicators}
+                markers={markers}
+                benchmark={benchmark}
+                compare={compare}
+                market={quote?.market ?? "CN"}
                 range={range}
                 mode={chartMode}
                 cnColorMode={cnColorMode}
                 loading={loading}
-                onRangeChange={setRange}
+                onRangeChange={handleRangeChange}
                 onModeChange={setChartMode}
+                onCompareChange={setCompare}
               />
 
               <MetricsGrid
@@ -302,6 +375,13 @@ export function App() {
               onOpenDetail={handleOpenIntelDetail}
             />
           </div>
+
+          <QuantInsightsSection
+            moneyFlow={moneyFlow}
+            moneyFlowLoading={moneyFlowLoading}
+            kitFeatures={kitFeatures}
+            cnColorMode={cnColorMode}
+          />
 
           {/* Below the Fold: Detailed News & Filings Explorer with Raw/Clean Diff */}
           <IntelFeed

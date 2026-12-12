@@ -7,6 +7,7 @@ from typing import Any
 
 from app.adapters.base import DataAdapter
 from app.normalizer import NormalizedSymbol, normalize_symbol
+from app.quant.indicators import attach_indicators
 from app.schemas import (
     HistoryPoint,
     RangeLiteral,
@@ -297,13 +298,15 @@ class MockDataAdapter(DataAdapter):
         rng = random.Random(_seed_from(f"history:{norm.symbol}:{range_key}"))
 
         spec = {
-            "1D": {"count": 48, "interval": "5m", "vol": 0.0042, "span_mult": 1.0},
-            "5D": {"count": 60, "interval": "30m", "vol": 0.0085, "span_mult": 2.2},
-            "1M": {"count": 30, "interval": "1d", "vol": 0.0155, "span_mult": 4.0},
-            "1Y": {"count": 120, "interval": "1d", "vol": 0.0210, "span_mult": 8.5},
+            "1D": {"count": 48, "warmup": 0, "interval": "5m", "vol": 0.0042, "span_mult": 1.0},
+            "5D": {"count": 60, "warmup": 0, "interval": "30m", "vol": 0.0085, "span_mult": 2.2},
+            "1M": {"count": 25, "warmup": 65, "interval": "1d", "vol": 0.0155, "span_mult": 4.0},
+            "3M": {"count": 66, "warmup": 65, "interval": "1d", "vol": 0.0185, "span_mult": 6.0},
+            "1Y": {"count": 250, "warmup": 65, "interval": "1d", "vol": 0.0210, "span_mult": 8.5},
         }[range_key]
 
-        n = spec["count"]
+        display_n = spec["count"]
+        n = display_n + spec["warmup"]
         vol = spec["vol"]
         trend = (quote.price - quote.prev_close) / max(quote.prev_close, 0.01)
 
@@ -355,12 +358,22 @@ class MockDataAdapter(DataAdapter):
                 v = max(5000, int(quote.volume * rng.uniform(0.6, 1.5)))
                 points.append(HistoryPoint(time=d_str, open=o, high=hi, low=lo, close=c, volume=v))
 
+        enriched, summary, markers, kit_features = attach_indicators(
+            points,
+            trim_to=display_n,
+            symbol=norm.symbol,
+            is_daily=range_key not in ("1D", "5D"),
+        )
+
         return (
             StockHistoryData(
                 symbol=norm.symbol,
                 range=range_key,
                 interval=spec["interval"],
-                points=points,
+                points=enriched,
+                indicators=summary,
+                markers=markers,
+                kit_features=kit_features,
             ),
             adapter_name,
             True,
