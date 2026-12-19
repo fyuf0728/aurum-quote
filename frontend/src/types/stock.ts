@@ -215,3 +215,239 @@ export interface SchedulerStatus {
   last_run_hhmm: string | null;
   next_run_at: string | null;
 }
+
+export interface FusionStatus {
+  configured: boolean;
+  model: string;
+  host: string;
+  env_hint: string;
+}
+
+export interface FusionAudit {
+  anchor_time: string;
+  lookback_days: number;
+  window_start: string;
+  decay_lambda: number;
+  total_candidate_news: number;
+  aligned_news_count: number;
+  excluded_future_news_count: number;
+  excluded_too_old_news_count: number;
+  excluded_future_news_samples: string[];
+  total_candidate_bars: number;
+  aligned_bars_count: number;
+  excluded_future_bars_count: number;
+  last_closed_bar_time: string;
+  assertion_passed: boolean;
+}
+
+export interface FusionOnMarket {
+  anchor_close: number;
+  last_bar_time: string;
+  horizon_bars: number;
+  num_paths: number;
+  mu_ret: number;
+  sigma_vol: number;
+  hist_vol_median: number;
+  p_up_in: number;
+  q05_ret: number;
+  q25_ret: number;
+  q75_ret: number;
+  q95_ret: number;
+  price_q05: number;
+  price_q25: number;
+  price_q75: number;
+  price_q95: number;
+  tech_bias: number;
+  tech_summary: string;
+  ma_signal: string;
+  macd_signal: string;
+  rsi_signal: string;
+  latest_main_flow: number | null;
+}
+
+export interface FusionQuantNewsItem {
+  news_id: string;
+  published_at: string;
+  age_hours: number;
+  decay_weight: number;
+  session_bucket: string;
+  source: string;
+  media_name: string;
+  title: string;
+  url: string;
+  event_type: string;
+  direction: "BULLISH" | "NEUTRAL" | "BEARISH";
+  polarity_score: number;
+  impact_intensity: number;
+  confidence: number;
+  half_life_bars: number;
+  evidence_span: string;
+  effective_weight: number;
+}
+
+export interface FusionOffMarket {
+  s_ext: number;
+  i_ext: number;
+  d_ext: number;
+  avg_confidence: number;
+  bullish_count: number;
+  neutral_count: number;
+  bearish_count: number;
+  items: FusionQuantNewsItem[];
+}
+
+export interface FusionScore {
+  z_in: number;
+  z_ext: number;
+  vol_gate: number;
+  z_total: number;
+  p_fusion: number;
+  csi: number;
+  regime: string;
+  quadrant_code: string;
+  quadrant_title: string;
+  quadrant_desc: string;
+  formula_trace: string;
+}
+
+export interface FusionReportSections {
+  market_state: string;
+  news_impact: string;
+  fusion_verdict: string;
+  risk_watch: string;
+}
+
+export interface FusionLLMUsage {
+  calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  elapsed_ms: number;
+}
+
+export interface GraphNewsNode {
+  id: string;
+  title: string;
+  published_at: string;
+  event_type: string;
+  direction: "BULLISH" | "NEUTRAL" | "BEARISH";
+  polarity_score: number;
+  impact_intensity: number;
+  evidence_span: string;
+}
+
+export interface GraphAnomalyNode {
+  id: string;
+  date: string;
+  close: number;
+  pct_change: number;
+  anomaly_type: string;
+  detail: string;
+  severity: number;
+}
+
+export interface GraphEdge {
+  source_id: string;
+  target_id: string;
+  mechanism: string;
+  lag_hours: number;
+  direction: "BULLISH" | "NEUTRAL" | "BEARISH";
+  strength: number;
+  evidence_span: string;
+}
+
+export interface EventGraphData {
+  news_nodes: GraphNewsNode[];
+  anomaly_nodes: GraphAnomalyNode[];
+  edges: GraphEdge[];
+  disclaimer: string;
+}
+
+export interface FusionAnalyzeResult {
+  symbol: string;
+  stock_name: string;
+  generated_at: string;
+  llm_model: string;
+  llm_host: string;
+  cached?: boolean;
+  llm_usage?: FusionLLMUsage;
+  audit: FusionAudit;
+  on_market: FusionOnMarket;
+  off_market: FusionOffMarket;
+  fusion: FusionScore;
+  report_sections: FusionReportSections;
+  markdown_report: string;
+  event_graph?: EventGraphData | null;
+}
+
+export interface DebateRoleData {
+  role: string;
+  stance: string;
+  summary: string;
+  key_points: string[];
+  cited_news: string[];
+}
+
+export interface JudgeVerdictData {
+  bull_weight_pct: number;
+  bear_weight_pct: number;
+  confidence: string;
+  fact_check_passed: boolean;
+  verdict: string;
+  invalidation_conditions: string[];
+}
+
+export interface FusionDebateResult {
+  symbol: string;
+  stock_name: string;
+  anchor_time: string;
+  llm_model: string;
+  cached?: boolean;
+  llm_usage?: FusionLLMUsage;
+  bull: DebateRoleData;
+  bear: DebateRoleData;
+  judge: JudgeVerdictData;
+}
+
+export interface AblationGroupMetric {
+  name: string;
+  feature_set: string;
+  feature_count: number;
+  accuracy_pct: number;
+  auc: number;
+  rank_ic: number;
+  brier_score: number;
+}
+
+export interface RollingFoldMetric {
+  fold: number;
+  train_start: string;
+  train_end: string;
+  val_start: string;
+  val_end: string;
+  train_size: number;
+  val_size: number;
+  fusion_acc_pct: number;
+  onmarket_acc_pct: number;
+}
+
+export interface FeatureImportanceMetric {
+  feature: string;
+  modality: string;
+  weight: number;
+}
+
+export interface FusionAblationResult {
+  symbol: string;
+  stock_name: string;
+  total_samples: number;
+  news_covered_days: number;
+  horizon_days: number;
+  split_protocol: string;
+  zero_leakage_verified: boolean;
+  groups: AblationGroupMetric[];
+  folds: RollingFoldMetric[];
+  top_features: FeatureImportanceMetric[];
+  conclusion: string;
+}

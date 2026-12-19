@@ -1460,9 +1460,1377 @@ button, input {
   border: 1px dashed var(--au-hairline);
 }
 
+/* Cross-Modal Fusion Section (Step 4 Path 1) */
+.fusion-section {
+  margin-top: 32px;
+  padding-top: 26px;
+  border-top: 1px solid var(--au-hairline);
+  scroll-margin-top: 76px;
+}
+
+.fusion-header {
+  margin-bottom: 16px;
+}
+
+.fusion-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.fusion-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fusion-date-picker {
+  height: 36px;
+  background: var(--au-surface);
+  border: 1px solid var(--au-hairline);
+  border-radius: 980px;
+  color: var(--au-ink);
+  font-size: 12.5px;
+  padding: 0 14px;
+  outline: none;
+  color-scheme: dark;
+  transition: border-color 0.15s ease;
+}
+
+.fusion-date-picker:focus {
+  border-color: var(--au-gold);
+}
+
+.fusion-run-btn {
+  height: 36px;
+  padding: 0 18px;
+}
+
+.fusion-run-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.fusion-export-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fusion-usage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 9px 14px;
+  border: 1px solid var(--au-hairline-gold);
+  background: var(--au-gold-soft);
+  font-size: 12px;
+  color: var(--au-ink-2);
+}
+
+.fusion-usage-model {
+  color: var(--au-gold);
+  font-weight: 600;
+}
+
+.fusion-result-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.fusion-result-wrap.is-updating {
+  opacity: 0.55;
+}
+
+.fusion-loading-card {
+  border: 1px dashed var(--au-hairline-gold);
+  background: rgba(212, 175, 106, 0.03);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fusion-loading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--au-ink);
+}
+
+.fusion-loading-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--au-mute);
+  line-height: 1.65;
+}
+
+.fusion-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 9px 14px;
+  border: 1px solid var(--au-hairline);
+  background: var(--au-surface);
+  font-size: 11.5px;
+  color: var(--au-ink-2);
+}
+
+.fusion-meta-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.fusion-audit-pass {
+  color: #4CE072;
+  font-weight: 600;
+}
+
+.fusion-meta-usage {
+  color: var(--au-gold);
+}
+
+/* Level 1: Hero Verdict Card */
+.fusion-verdict-hero {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.92fr) minmax(0, 1.38fr);
+  border: 1px solid var(--au-hairline-gold);
+  background: rgba(212, 175, 106, 0.03);
+}
+
+.fusion-verdict-score-col {
+  padding: 22px 24px;
+  border-right: 1px solid var(--au-hairline);
+  display: flex;
+  flex-direction: column;
+}
+
+.fusion-eyebrow {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--au-mute);
+  margin-bottom: 6px;
+}
+
+.fusion-hero-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.fusion-hero-regime {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.fusion-hero-csi {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fusion-hero-csi small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--au-mute);
+  margin-left: 2px;
+}
+
+.fusion-hero-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--au-ink-2);
+}
+
+.csi-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.csi-bar-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 25fr 20fr 10fr 20fr 25fr;
+  height: 9px;
+  border: 1px solid var(--au-hairline);
+  overflow: visible;
+}
+
+.csi-zone.z1 { background: rgba(48, 209, 88, 0.42); }
+.csi-zone.z2 { background: rgba(48, 209, 88, 0.22); }
+.csi-zone.z3 { background: rgba(255, 255, 255, 0.14); }
+.csi-zone.z4 { background: rgba(255, 69, 58, 0.25); }
+.csi-zone.z5 { background: rgba(255, 69, 58, 0.48); }
+
+.csi-pointer {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 17px;
+  background: var(--au-gold);
+  transform: translateX(-50%);
+}
+
+.csi-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--au-mute);
+}
+
+.fusion-price-range-strip {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--au-hairline);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fusion-price-range-strip strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-label {
+  font-size: 10.5px;
+  color: var(--au-mute);
+}
+
+.fusion-verdict-text-col {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fusion-verdict-lead {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--au-ink);
+  line-height: 1.75;
+}
+
+.fusion-verdict-risk {
+  padding-top: 14px;
+  border-top: 1px solid var(--au-hairline);
+}
+
+.fusion-verdict-risk p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--au-ink-2);
+  line-height: 1.65;
+}
+
+/* Level 2: Clean 2-Column Evidence Cards */
+.fusion-evidence-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fusion-evidence-card {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.015);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fusion-ev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fusion-ev-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--au-ink);
+}
+
+.fusion-ev-score {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fusion-ev-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--au-hairline);
+  border-bottom: 1px solid var(--au-hairline);
+  font-size: 11.5px;
+  color: var(--au-mute);
+}
+
+.fusion-ev-kpis strong {
+  color: var(--au-ink);
+  font-weight: 500;
+}
+
+.fusion-ev-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--au-ink-2);
+  line-height: 1.7;
+}
+
+/* Level 3: Collapsible Formula & Full Evidence Table */
+.fusion-details-box {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.01);
+}
+
+.fusion-details-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  color: var(--au-gold);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: opacity 0.15s ease-in-out;
+}
+
+.fusion-details-toggle:hover {
+  opacity: 0.85;
+}
+
+.fusion-details-body {
+  border-top: 1px solid var(--au-hairline);
+}
+
+.fusion-formula-trace {
+  padding: 12px 16px;
+  font-size: 11.5px;
+  color: var(--au-ink-2);
+  border-bottom: 1px solid var(--au-hairline);
+  line-height: 1.65;
+}
+
+.fusion-table-scroll {
+  overflow-x: auto;
+}
+
+.fusion-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.fusion-table th,
+.fusion-table td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--au-hairline);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.fusion-table th {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--au-mute);
+  background: var(--au-surface);
+}
+
+.fusion-table tr:last-child td {
+  border-bottom: none;
+}
+
+.fusion-span-cell {
+  white-space: normal !important;
+  min-width: 240px;
+  color: var(--au-ink-2);
+  line-height: 1.5;
+}
+
+.f-sub {
+  color: var(--au-mute);
+  font-size: 11px;
+}
+
+/* =========================================================================
+   Stage 4 Bonus Labs: Event Graph SVG / Multi-Agent Debate / Rolling Ablation
+   ========================================================================= */
+
+.bonus-labs-box {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.014);
+}
+
+.bonus-tab-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--au-hairline);
+  background: var(--au-surface);
+}
+
+.bonus-tab-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.bonus-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--au-mute);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.bonus-tab-btn:hover {
+  color: var(--au-ink);
+}
+
+.bonus-tab-btn.active {
+  color: var(--au-gold);
+  border-bottom-color: var(--au-gold);
+}
+
+.bonus-tab-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--au-hairline);
+  color: var(--au-ink-2);
+  border-radius: 2px;
+}
+
+.bonus-tab-btn.active .bonus-tab-badge {
+  border-color: rgba(201, 168, 106, 0.45);
+  color: var(--au-gold);
+}
+
+.bonus-tab-hint {
+  font-size: 11px;
+  color: var(--au-mute);
+}
+
+.bonus-tab-panel {
+  padding: 16px 18px;
+}
+
+.bonus-empty {
+  padding: 20px 12px;
+  font-size: 12.5px;
+  color: var(--au-mute);
+  text-align: center;
+}
+
+.bonus-footnote {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--au-mute);
+}
+
+/* Event -> Anomaly SVG Graph */
+.graph-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+}
+
+.graph-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.graph-svg {
+  width: 100%;
+  min-width: 720px;
+  max-height: 400px;
+  height: auto;
+  display: block;
+}
+
+.graph-col-title {
+  font-size: 11px;
+  fill: #8A93A2;
+  font-family: var(--font-mono);
+}
+
+.graph-edge-group {
+  cursor: pointer;
+}
+
+.graph-edge-lag {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+}
+
+.graph-node-id {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.graph-node-time {
+  font-size: 10.5px;
+  fill: #8A93A2;
+  font-family: var(--font-mono);
+}
+
+.graph-node-title {
+  font-size: 11.5px;
+  fill: #E6EAF0;
+}
+
+.graph-edge-caption {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--au-hairline);
+  background: rgba(201, 168, 106, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.graph-caption-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--au-ink);
+}
+
+.graph-caption-sep {
+  color: var(--au-mute);
+}
+
+.graph-caption-span {
+  font-size: 12px;
+  color: var(--au-ink-2);
+  line-height: 1.55;
+}
+
+/* Multi-Agent Bull / Bear / Judge Debate */
+.debate-cta-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 6px 2px;
+}
+
+.debate-cta-box h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--au-ink);
+}
+
+.debate-cta-box p {
+  margin: 0;
+  max-width: 660px;
+  font-size: 12.5px;
+  color: var(--au-mute);
+  line-height: 1.65;
+}
+
+.debate-result-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.debate-judge-card {
+  border: 1px solid rgba(201, 168, 106, 0.35);
+  background: rgba(201, 168, 106, 0.035);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.debate-judge-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.debate-judge-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debate-judge-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 11.5px;
+  color: var(--au-ink-2);
+}
+
+.debate-weight-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debate-weight-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.debate-weight-track {
+  display: flex;
+  height: 8px;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--au-hairline);
+}
+
+.debate-weight-bull,
+.debate-weight-bear {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.debate-verdict-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--au-ink);
+  line-height: 1.7;
+}
+
+.debate-invalid-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--au-hairline);
+}
+
+.debate-invalid-pill {
+  font-size: 11.5px;
+  color: var(--au-ink-2);
+  padding: 3px 9px;
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.debate-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.debate-role-card {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.015);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.debate-role-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--au-hairline);
+}
+
+.debate-role-head h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.debate-role-summary {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--au-ink);
+  line-height: 1.55;
+}
+
+.debate-points-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--au-ink-2);
+  line-height: 1.6;
+}
+
+.debate-cited {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--au-mute);
+  padding-top: 6px;
+  border-top: 1px solid var(--au-hairline);
+}
+
+.debate-cite-tag {
+  color: var(--au-gold);
+  border: 1px solid rgba(201, 168, 106, 0.35);
+  padding: 1px 6px;
+}
+
+/* Conversational Debate Arena (Chat-Bubble Courtroom UI) */
+.debate-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.debate-scoreboard {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.018);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.debate-sb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.debate-vs-strip {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.debate-vs-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.debate-vs-side strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.debate-vs-pct {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.debate-vs-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.debate-vs-caption {
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--au-mute);
+}
+
+.debate-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid var(--au-gold);
+  background: rgba(255, 255, 255, 0.03);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.debate-avatar.judge {
+  color: var(--au-gold);
+  background: rgba(201, 168, 106, 0.14);
+}
+
+.debate-chat-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 2px;
+}
+
+.debate-round-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--au-mute);
+  letter-spacing: 0.06em;
+}
+
+.debate-round-divider::before,
+.debate-round-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--au-hairline);
+}
+
+.debate-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.debate-msg.left {
+  justify-content: flex-start;
+  padding-right: 10%;
+}
+
+.debate-msg.right {
+  justify-content: flex-end;
+  padding-left: 10%;
+}
+
+.debate-bubble {
+  flex: 1;
+  max-width: 780px;
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 6px;
+}
+
+.debate-bubble.bull {
+  border-left-width: 3px;
+  border-top-left-radius: 2px;
+  background: linear-gradient(135deg, rgba(255, 69, 58, 0.05), rgba(255, 255, 255, 0.015));
+}
+
+.debate-bubble.bear {
+  border-right-width: 3px;
+  border-top-right-radius: 2px;
+  background: linear-gradient(225deg, rgba(48, 209, 88, 0.05), rgba(255, 255, 255, 0.015));
+}
+
+.debate-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.debate-stance-tag {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  opacity: 0.85;
+}
+
+.debate-bubble-quote {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--au-ink);
+  line-height: 1.55;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--au-hairline);
+}
+
+.debate-bubble-points {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.debate-point-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--au-ink-2);
+  line-height: 1.6;
+}
+
+.debate-pt-num {
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.debate-inline-cite {
+  display: inline-block;
+  padding: 0 4px;
+  margin: 0 2px;
+  font-size: 11px;
+  color: var(--au-gold);
+  border: 1px solid rgba(201, 168, 106, 0.35);
+  background: rgba(201, 168, 106, 0.08);
+  border-radius: 2px;
+}
+
+.debate-judge-bubble {
+  border: 1px solid rgba(201, 168, 106, 0.42);
+  background: linear-gradient(180deg, rgba(201, 168, 106, 0.07), rgba(201, 168, 106, 0.02));
+  padding: 16px 18px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.debate-judge-bubble-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--au-gold);
+}
+
+/* Rolling Chronological ML Ablation */
+.ablation-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.ablation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 11.5px;
+  color: var(--au-ink-2);
+}
+
+.ablation-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ablation-table tr.ablation-fusion-row td {
+  background: rgba(201, 168, 106, 0.055);
+}
+
+.ablation-sub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ablation-card {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.015);
+  padding: 14px 16px;
+}
+
+.ablation-card h4 {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--au-ink);
+}
+
+.fold-list,
+.feat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fold-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fold-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--au-ink-2);
+}
+
+.fold-bar {
+  display: flex;
+  height: 7px;
+  width: 100%;
+  border: 1px solid var(--au-hairline);
+  overflow: hidden;
+}
+
+.fold-bar-train {
+  background: rgba(96, 165, 250, 0.45);
+}
+
+.fold-bar-val {
+  background: var(--au-gold);
+}
+
+.feat-row {
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr) 54px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.feat-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--au-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feat-mod-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--au-hairline);
+  color: var(--au-mute);
+}
+
+.feat-bar-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.feat-bar-fill {
+  height: 100%;
+}
+
+.feat-val {
+  text-align: right;
+  font-size: 11.5px;
+}
+
+.ablation-conclusion {
+  padding: 10px 14px;
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12.5px;
+  color: var(--au-ink-2);
+  line-height: 1.65;
+}
+
+/* =========================================================================
+   Visual-First SVG Charts (CSI Gauge, 4-Quadrant, Quantile Boxplot, Bars)
+   ========================================================================= */
+
+.fusion-verdict-hero.visual-first {
+  grid-template-columns: minmax(420px, 1.15fr) minmax(0, 1fr);
+}
+
+.fusion-hero-visuals {
+  padding: 16px 18px;
+  border-right: 1px solid var(--au-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fusion-hero-chart-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fusion-chart-tile,
+.fusion-range-tile {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.014);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fusion-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fusion-verdict-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.fusion-regime-badge {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border: 1px solid currentColor;
+}
+
+.viz-gauge-svg,
+.viz-quad-svg,
+.viz-range-svg,
+.viz-ablation-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.viz-axis-txt {
+  font-size: 9.5px;
+  fill: #7D8596;
+  font-family: var(--font-mono);
+}
+
+.viz-gauge-score {
+  font-size: 28px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.viz-gauge-regime {
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: var(--font-mono);
+}
+
+.viz-q-label {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.viz-range-val {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.viz-range-anchor {
+  font-size: 10.5px;
+  fill: #C4CAD6;
+  font-family: var(--font-mono);
+}
+
+/* Level 2 Mini Visuals */
+.viz-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--au-hairline);
+  border-bottom: 1px solid var(--au-hairline);
+}
+
+.viz-donut-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.viz-donut-txt {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.viz-pill-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.viz-signal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.viz-sig-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--au-ink);
+}
+
+.viz-kpi-mini {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11.5px;
+  color: var(--au-mute);
+}
+
+.viz-kpi-mini strong {
+  color: var(--au-ink);
+  font-weight: 600;
+}
+
+.viz-off-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--au-hairline);
+  border-bottom: 1px solid var(--au-hairline);
+}
+
+.viz-stack-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.viz-stack-track {
+  display: flex;
+  height: 8px;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--au-hairline);
+}
+
+.viz-news-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.viz-news-chip {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  background: rgba(255, 255, 255, 0.02);
+  cursor: default;
+}
+
+/* Ablation Grouped Bar Chart */
+.viz-ablation-chart-box {
+  border: 1px solid var(--au-hairline);
+  background: rgba(255, 255, 255, 0.014);
+  padding: 12px 14px 8px;
+}
+
+.viz-ablation-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 11px;
+  color: var(--au-ink-2);
+  margin-bottom: 4px;
+}
+
+.viz-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viz-legend-item i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.viz-bar-val {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.viz-bar-cat {
+  font-size: 11.5px;
+  fill: #C4CAD6;
+}
+
 @media (max-width: 960px) {
-  .quant-grid {
+  .quant-grid,
+  .fusion-verdict-hero,
+  .fusion-verdict-hero.visual-first,
+  .fusion-hero-chart-pair,
+  .fusion-evidence-cols,
+  .debate-roles-grid,
+  .ablation-sub-grid {
     grid-template-columns: 1fr;
+  }
+  .fusion-hero-visuals {
+    border-right: none;
+    border-bottom: 1px solid var(--au-hairline);
+  }
+  .fusion-verdict-score-col {
+    border-right: none;
+    border-bottom: 1px solid var(--au-hairline);
   }
 }
 

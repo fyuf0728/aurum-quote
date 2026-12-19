@@ -1,6 +1,11 @@
 import type {
   ApiEnvelope,
   CompareBenchmark,
+  EventGraphData,
+  FusionAblationResult,
+  FusionAnalyzeResult,
+  FusionDebateResult,
+  FusionStatus,
   IntelFetchResult,
   IntelFetchSource,
   IntelListResult,
@@ -158,4 +163,128 @@ export function listIntelItems(
 
 export function fetchSchedulerStatus(signal?: AbortSignal) {
   return requestJson<SchedulerStatus>("/api/intel/scheduler", signal, 10_000);
+}
+
+export function fetchFusionStatus(signal?: AbortSignal) {
+  return requestJson<FusionStatus>("/api/fusion/status", signal, 10_000);
+}
+
+export async function runFusionAnalysis(
+  params: {
+    symbol: string;
+    anchor_time?: string | null;
+    lookback_days?: number;
+    max_news?: number;
+    refresh_news?: boolean;
+    force_refresh?: boolean;
+  },
+  signal?: AbortSignal
+): Promise<FusionAnalyzeResult> {
+  const url = buildUrl("/api/fusion/analyze");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    signal,
+    body: JSON.stringify({
+      symbol: params.symbol.trim(),
+      anchor_time: params.anchor_time?.trim() || null,
+      lookback_days: params.lookback_days ?? 10,
+      max_news: params.max_news ?? 50,
+      refresh_news: params.refresh_news ?? false,
+      force_refresh: params.force_refresh ?? false,
+    }),
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.detail) detail = String(errJson.detail);
+    } catch {
+      // ignore
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as FusionAnalyzeResult;
+}
+
+export async function runFusionDebate(
+  params: {
+    symbol: string;
+    anchor_time?: string | null;
+    lookback_days?: number;
+    max_news?: number;
+    force_refresh?: boolean;
+  },
+  signal?: AbortSignal
+): Promise<FusionDebateResult> {
+  const url = buildUrl("/api/fusion/debate");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    signal,
+    body: JSON.stringify({
+      symbol: params.symbol.trim(),
+      anchor_time: params.anchor_time?.trim() || null,
+      lookback_days: params.lookback_days ?? 10,
+      max_news: params.max_news ?? 50,
+      force_refresh: params.force_refresh ?? false,
+    }),
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.detail) detail = String(errJson.detail);
+    } catch {
+      // ignore
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as FusionDebateResult;
+}
+
+export async function fetchFusionAblation(
+  symbol: string,
+  horizonDays = 3,
+  lookbackDays = 7,
+  signal?: AbortSignal
+): Promise<FusionAblationResult> {
+  const params = new URLSearchParams({
+    symbol: symbol.trim(),
+    horizon_days: String(horizonDays),
+    lookback_days: String(lookbackDays),
+  });
+  const res = await requestJson<FusionAblationResult>(
+    `/api/fusion/ablation?${params.toString()}`,
+    signal,
+    25_000
+  );
+  return res.payload;
+}
+
+export async function fetchFusionEventGraph(
+  symbol: string,
+  anchorTime?: string | null,
+  lookbackDays = 10,
+  signal?: AbortSignal
+): Promise<EventGraphData> {
+  const params = new URLSearchParams({
+    symbol: symbol.trim(),
+    lookback_days: String(lookbackDays),
+  });
+  if (anchorTime && anchorTime.trim()) {
+    params.set("anchor_time", anchorTime.trim());
+  }
+  const res = await requestJson<EventGraphData>(
+    `/api/fusion/event-graph?${params.toString()}`,
+    signal,
+    15_000
+  );
+  return res.payload;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FusionPanel } from "./components/FusionPanel";
 import { IntelFeed } from "./components/IntelFeed";
 import { IntelPreviewPanel } from "./components/IntelPreviewPanel";
 import { LeftSidebar, type NavSectionId } from "./components/LeftSidebar";
@@ -103,6 +104,7 @@ export function App() {
       "section-overview",
       "section-metrics",
       "section-quant",
+      "section-fusion",
       "section-intel",
     ];
     const onScroll = () => {
@@ -380,6 +382,12 @@ export function App() {
             moneyFlow={moneyFlow}
             moneyFlowLoading={moneyFlowLoading}
             kitFeatures={kitFeatures}
+            cnColorMode={cnColorMode}
+          />
+
+          <FusionPanel
+            symbol={symbol}
+            stockName={quote?.name}
             cnColorMode={cnColorMode}
           />
 

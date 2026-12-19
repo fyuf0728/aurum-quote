@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 import os
 import time
 from datetime import datetime, timezone
@@ -13,6 +14,24 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.adapters import DataAdapter, MockDataAdapter, RealDataAdapter
+from app.fusion import (
+    AlignedDataset,
+    FusionAnalysisResult,
+    LLMCallError,
+    LLMNotConfiguredError,
+    OpenAICompatibleLLMClient,
+    QuantifiedNewsItem,
+    build_aligned_dataset,
+    build_event_anomaly_graph,
+    compute_fusion_score,
+    compute_onmarket_signal,
+    get_llm_config,
+    quantify_aligned_news_with_llm,
+    run_fusion_pipeline,
+    run_multi_agent_debate,
+    run_rolling_ablation,
+)
+from app.fusion.ablation import _lexicon_polarity
 from app.intel.adapter import normalize_ashare_query
 from app.intel.db import DEFAULT_DB_PATH, IntelRepository
 from app.intel.pipeline import run_ingest_with_report
@@ -20,8 +39,28 @@ from app.intel.scheduler import IntelScheduler
 from app.normalizer import normalize_symbol
 from app.quant.indicators import build_benchmark_comparison
 from app.schemas import (
+    AblationGroupOut,
     CompareBenchmarkLiteral,
+    DebateRoleOut,
     Envelope,
+    EventGraphOut,
+    FeatureImportanceOut,
+    FusionAblationResponse,
+    FusionAnalyzeRequest,
+    FusionAnalyzeResponse,
+    FusionAuditOut,
+    FusionDebateRequest,
+    FusionDebateResponse,
+    FusionLLMUsageOut,
+    FusionOffMarketOut,
+    FusionOnMarketOut,
+    FusionQuantNewsItemOut,
+    FusionReportSectionsOut,
+    FusionScoreOut,
+    FusionStatusResponse,
+    GraphAnomalyNodeOut,
+    GraphEdgeOut,
+    GraphNewsNodeOut,
     HealthResponse,
     IntelFetchRequest,
     IntelFetchResponse,
@@ -29,8 +68,10 @@ from app.schemas import (
     IntelListResponse,
     IntelSortLiteral,
     IntelSourceFilter,
+    JudgeVerdictOut,
     RangeLiteral,
     ResponseMeta,
+    RollingFoldOut,
     SchedulerStatusResponse,
     StockHistoryData,
     StockMoneyFlowData,
@@ -79,6 +120,36 @@ _adapter: DataAdapter = RealDataAdapter(_mock_adapter) if DATA_SOURCE == "real" 
 
 # Lightweight in-memory TTL cache: key -> (expire_monotonic, payload)
 _cache: dict[str, tuple[float, Any]] = {}
+FUSION_CACHE_TTL_SECONDS = int(os.getenv("FUSION_CACHE_TTL_SECONDS", "1800"))
+_fusion_cache: dict[str, tuple[float, FusionAnalyzeResponse]] = {}
+_fusion_raw_cache: dict[str, tuple[float, tuple[AlignedDataset, FusionAnalysisResult]]] = {}
+_debate_cache: dict[str, tuple[float, FusionDebateResponse]] = {}
+_ablation_cache: dict[str, tuple[float, FusionAblationResponse]] = {}
+
+
+def _ttl_get(store: dict[str, tuple[float, Any]], key: str) -> Any | None:
+    entry = store.get(key)
+    if not entry:
+        return None
+    expires_at, val = entry
+    if time.monotonic() > expires_at:
+        store.pop(key, None)
+        return None
+    return val
+
+
+def _ttl_set(store: dict[str, tuple[float, Any]], key: str, val: Any) -> None:
+    if len(store) > 64:
+        store.clear()
+    store[key] = (time.monotonic() + FUSION_CACHE_TTL_SECONDS, val)
+
+
+def _fusion_cache_get(key: str) -> FusionAnalyzeResponse | None:
+    return _ttl_get(_fusion_cache, key)
+
+
+def _fusion_cache_set(key: str, val: FusionAnalyzeResponse) -> None:
+    _ttl_set(_fusion_cache, key, val)
 
 
 def _cache_get(key: str) -> Any | None:
@@ -353,6 +424,355 @@ def trigger_scheduler_now() -> SchedulerStatusResponse:
         last_run_hhmm=s.last_run_hhmm,
         next_run_at=s.next_run_at,
         last_summary=s.last_summary,
+    )
+
+
+@app.get("/api/fusion/status", response_model=FusionStatusResponse, tags=["Fusion"])
+def get_fusion_status() -> FusionStatusResponse:
+    cfg = get_llm_config()
+    return FusionStatusResponse(
+        configured=cfg.configured,
+        model=cfg.model,
+        host=cfg.host_display,
+    )
+
+
+@app.post("/api/fusion/analyze", response_model=FusionAnalyzeResponse, tags=["Fusion"])
+def analyze_stock_fusion(body: FusionAnalyzeRequest) -> FusionAnalyzeResponse:
+    try:
+        norm = normalize_symbol(body.symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    anchor_key = (body.anchor_time or "latest").strip()
+    fusion_key = f"fusion:{norm.symbol}:{anchor_key}:{body.lookback_days}:{body.max_news}"
+    if not body.force_refresh and not body.refresh_news:
+        cached_resp = _fusion_cache_get(fusion_key)
+        if cached_resp is not None:
+            return cached_resp.model_copy(update={"cached": True})
+
+    code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
+    db_path = _get_intel_db_path()
+
+    # 1. Gather on-market daily OHLCV (full 1Y history) & capital flow
+    quote_data, _, _ = _adapter.get_quote(norm)
+    history_data, _, _ = _adapter.get_history(norm, "1Y")
+    moneyflow_days = []
+    if isinstance(_adapter, RealDataAdapter):
+        flow_data, _, _ = _adapter.get_money_flow(norm, days=15)
+        if flow_data.supported:
+            moneyflow_days = flow_data.days
+
+    # 2. Gather off-market news & filings from Step-2 SQLite store (optionally refresh first)
+    repo = IntelRepository(db_path=db_path)
+    news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
+    if (body.refresh_news or not news_rows) and norm.market == "CN":
+        try:
+            run_ingest_with_report(
+                query=code6,
+                source="all",
+                limit=15,
+                from_sample=os.getenv("INTEL_USE_SAMPLE", "0") == "1",
+                db_path=db_path,
+            )
+            news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # 3. Strictly align both modalities <= T_anchor (hard assertions inside)
+    try:
+        aligned = build_aligned_dataset(
+            symbol=norm.symbol,
+            raw_bars=history_data.points,
+            raw_news_rows=news_rows,
+            raw_moneyflow_days=moneyflow_days,
+            anchor_time=body.anchor_time,
+            lookback_days=body.lookback_days,
+            max_news=body.max_news,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # 4. Run LLM quantification + explicit fusion formula + evidence-constrained report
+    try:
+        result = run_fusion_pipeline(
+            symbol=norm.symbol,
+            stock_name=quote_data.name,
+            aligned=aligned,
+        )
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except LLMCallError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    eg_out = None
+    if result.event_graph is not None:
+        eg_out = EventGraphOut(
+            news_nodes=[GraphNewsNodeOut(**asdict(n)) for n in result.event_graph.news_nodes],
+            anomaly_nodes=[GraphAnomalyNodeOut(**asdict(a)) for a in result.event_graph.anomaly_nodes],
+            edges=[GraphEdgeOut(**asdict(e)) for e in result.event_graph.edges],
+            disclaimer=result.event_graph.disclaimer,
+        )
+
+    response = FusionAnalyzeResponse(
+        symbol=result.symbol,
+        stock_name=result.stock_name,
+        generated_at=result.generated_at,
+        llm_model=result.llm_model,
+        llm_host=result.llm_host,
+        cached=False,
+        llm_usage=FusionLLMUsageOut(**result.llm_usage),
+        audit=FusionAuditOut(**result.audit),
+        on_market=FusionOnMarketOut(**asdict(result.on_market)),
+        off_market=FusionOffMarketOut(
+            s_ext=result.off_market.s_ext,
+            i_ext=result.off_market.i_ext,
+            d_ext=result.off_market.d_ext,
+            avg_confidence=result.off_market.avg_confidence,
+            bullish_count=result.off_market.bullish_count,
+            neutral_count=result.off_market.neutral_count,
+            bearish_count=result.off_market.bearish_count,
+            items=[FusionQuantNewsItemOut(**asdict(it)) for it in result.off_market.items],
+        ),
+        fusion=FusionScoreOut(**asdict(result.fusion)),
+        report_sections=FusionReportSectionsOut(**result.report_sections),
+        markdown_report=result.markdown_report,
+        event_graph=eg_out,
+    )
+    _fusion_cache_set(fusion_key, response)
+    _ttl_set(_fusion_raw_cache, fusion_key, (aligned, result))
+    return response
+
+
+@app.post("/api/fusion/debate", response_model=FusionDebateResponse, tags=["Fusion"])
+def debate_stock_fusion(body: FusionDebateRequest) -> FusionDebateResponse:
+    try:
+        norm = normalize_symbol(body.symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    anchor_key = (body.anchor_time or "latest").strip()
+    fusion_key = f"fusion:{norm.symbol}:{anchor_key}:{body.lookback_days}:{body.max_news}"
+    debate_key = f"debate:{norm.symbol}:{anchor_key}:{body.lookback_days}"
+
+    if not body.force_refresh:
+        cached_debate = _ttl_get(_debate_cache, debate_key)
+        if cached_debate is not None:
+            return cached_debate.model_copy(update={"cached": True})
+
+    raw_entry = _ttl_get(_fusion_raw_cache, fusion_key)
+    client = OpenAICompatibleLLMClient()
+    try:
+        client.ensure_configured()
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    if raw_entry is not None:
+        aligned, cached_res = raw_entry
+        stock_name = cached_res.stock_name
+        on_market = cached_res.on_market
+        off_market = cached_res.off_market
+        fusion = cached_res.fusion
+    else:
+        code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
+        db_path = _get_intel_db_path()
+        quote_data, _, _ = _adapter.get_quote(norm)
+        stock_name = quote_data.name
+        history_data, _, _ = _adapter.get_history(norm, "1Y")
+        moneyflow_days = []
+        if isinstance(_adapter, RealDataAdapter):
+            flow_data, _, _ = _adapter.get_money_flow(norm, days=15)
+            if flow_data.supported:
+                moneyflow_days = flow_data.days
+        repo = IntelRepository(db_path=db_path)
+        news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
+        try:
+            aligned = build_aligned_dataset(
+                symbol=norm.symbol,
+                raw_bars=history_data.points,
+                raw_news_rows=news_rows,
+                raw_moneyflow_days=moneyflow_days,
+                anchor_time=body.anchor_time,
+                lookback_days=body.lookback_days,
+                max_news=body.max_news,
+            )
+            on_market = compute_onmarket_signal(aligned)
+            off_market = quantify_aligned_news_with_llm(
+                symbol=norm.symbol,
+                stock_name=stock_name,
+                anchor_time=aligned.audit.anchor_time,
+                aligned_news=aligned.news,
+                llm_client=client,
+            )
+            fusion = compute_fusion_score(on_market=on_market, off_market=off_market)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except LLMCallError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    try:
+        debate = run_multi_agent_debate(
+            symbol=norm.symbol,
+            stock_name=stock_name,
+            aligned=aligned,
+            on_market=on_market,
+            off_market=off_market,
+            fusion=fusion,
+            llm_client=client,
+        )
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except LLMCallError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    resp = FusionDebateResponse(
+        symbol=debate.symbol,
+        stock_name=debate.stock_name,
+        anchor_time=debate.anchor_time,
+        llm_model=debate.llm_model,
+        cached=False,
+        llm_usage=FusionLLMUsageOut(**debate.llm_usage),
+        bull=DebateRoleOut(**asdict(debate.bull)),
+        bear=DebateRoleOut(**asdict(debate.bear)),
+        judge=JudgeVerdictOut(**asdict(debate.judge)),
+    )
+    _ttl_set(_debate_cache, debate_key, resp)
+    return resp
+
+
+@app.get("/api/fusion/ablation", response_model=FusionAblationResponse, tags=["Fusion"])
+def get_fusion_ablation(
+    symbol: str = Query(..., min_length=1, max_length=24),
+    horizon_days: int = Query(default=3, ge=1, le=10),
+    lookback_days: int = Query(default=7, ge=1, le=20),
+) -> FusionAblationResponse:
+    try:
+        norm = normalize_symbol(symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    ablation_key = f"ablation:{norm.symbol}:{horizon_days}:{lookback_days}"
+    cached = _ttl_get(_ablation_cache, ablation_key)
+    if cached is not None:
+        return cached
+
+    code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
+    quote_data, _, _ = _adapter.get_quote(norm)
+    history_data, _, _ = _adapter.get_history(norm, "1Y")
+    repo = IntelRepository(db_path=_get_intel_db_path())
+    news_rows = repo.list_items(query=code6, source="all", sort="time", limit=300)
+
+    try:
+        res = run_rolling_ablation(
+            symbol=norm.symbol,
+            raw_bars=history_data.points,
+            raw_news_rows=news_rows,
+            horizon_days=horizon_days,
+            lookback_days=lookback_days,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    resp = FusionAblationResponse(
+        symbol=res.symbol,
+        stock_name=quote_data.name,
+        total_samples=res.total_samples,
+        news_covered_days=res.news_covered_days,
+        horizon_days=res.horizon_days,
+        split_protocol=res.split_protocol,
+        zero_leakage_verified=res.zero_leakage_verified,
+        groups=[AblationGroupOut(**asdict(g)) for g in res.groups],
+        folds=[RollingFoldOut(**asdict(f)) for f in res.folds],
+        top_features=[FeatureImportanceOut(**asdict(fi)) for fi in res.top_features],
+        conclusion=res.conclusion,
+    )
+    _ttl_set(_ablation_cache, ablation_key, resp)
+    return resp
+
+
+@app.get("/api/fusion/event-graph", response_model=EventGraphOut, tags=["Fusion"])
+def get_fusion_event_graph_preview(
+    symbol: str = Query(..., min_length=1, max_length=24),
+    anchor_time: str | None = Query(default=None),
+    lookback_days: int = Query(default=10, ge=1, le=30),
+) -> EventGraphOut:
+    """Instant event->anomaly conduction graph so Tab 1 is usable even before LLM report completes."""
+    try:
+        norm = normalize_symbol(symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    anchor_key = (anchor_time or "latest").strip()
+    fusion_key = f"fusion:{norm.symbol}:{anchor_key}:{lookback_days}:50"
+    cached_fusion = _fusion_cache_get(fusion_key)
+    if cached_fusion is not None and cached_fusion.event_graph is not None:
+        return cached_fusion.event_graph
+
+    code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
+    history_data, _, _ = _adapter.get_history(norm, "1Y")
+    repo = IntelRepository(db_path=_get_intel_db_path())
+    news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
+
+    try:
+        aligned = build_aligned_dataset(
+            symbol=norm.symbol,
+            raw_bars=history_data.points,
+            raw_news_rows=news_rows,
+            anchor_time=anchor_time,
+            lookback_days=lookback_days,
+            max_news=50,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def _infer_event_type(title: str) -> str:
+        if any(k in title for k in ("分红", "派现", "除权")):
+            return "分红派现"
+        if any(k in title for k in ("业绩", "营收", "净利", "预增")):
+            return "业绩变动"
+        if any(k in title for k in ("主力", "融资", "资金", "北向")):
+            return "主力资金"
+        if any(k in title for k in ("大宗交易",)):
+            return "大宗交易"
+        if any(k in title for k in ("回购", "增持")):
+            return "回购增持"
+        if any(k in title for k in ("减持", "风险", "警示")):
+            return "减持风险"
+        return "公司公告"
+
+    preview_items: list[QuantifiedNewsItem] = []
+    for n in aligned.news:
+        pol = _lexicon_polarity(n.title, n.clean_content)
+        direction = "BULLISH" if pol > 0.08 else ("BEARISH" if pol < -0.08 else "NEUTRAL")
+        intensity = round(min(0.9, max(0.35, 0.45 + abs(pol) * 0.5)), 2)
+        preview_items.append(
+            QuantifiedNewsItem(
+                news_id=n.news_id,
+                published_at=n.published_at,
+                age_hours=n.age_hours,
+                decay_weight=n.decay_weight,
+                session_bucket=n.session_bucket,
+                source=n.source,
+                media_name=n.media_name,
+                title=n.title,
+                url=n.url,
+                event_type=_infer_event_type(n.title),
+                direction=direction,
+                polarity_score=round(pol, 2),
+                impact_intensity=intensity,
+                confidence=0.72,
+                half_life_bars=5,
+                evidence_span=n.title[:48],
+                effective_weight=round(n.decay_weight * intensity, 4),
+            )
+        )
+
+    graph = build_event_anomaly_graph(aligned=aligned, quantified_news=preview_items)
+    return EventGraphOut(
+        news_nodes=[GraphNewsNodeOut(**asdict(n)) for n in graph.news_nodes],
+        anomaly_nodes=[GraphAnomalyNodeOut(**asdict(a)) for a in graph.anomaly_nodes],
+        edges=[GraphEdgeOut(**asdict(e)) for e in graph.edges],
+        disclaimer=graph.disclaimer,
     )
 
 

@@ -20,7 +20,8 @@ def test_symbol_normalization_and_preset_quote() -> None:
     body = res.json()
     assert body["code"] == 0
     assert body["data"]["symbol"] == "SH600519"
-    assert body["data"]["name"] == "贵州茅台"
+    # On ex-dividend days A-share exchanges prefix names with XD/DR (e.g. 'XD贵州茅')
+    assert "贵州茅" in body["data"]["name"]
     assert body["data"]["price"] > 0
     assert body["meta"]["adapter"] in ("tencent_live", "akshare_live", "mock_preset")
 

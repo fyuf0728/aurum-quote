@@ -241,3 +241,259 @@ class SchedulerStatusResponse(BaseModel):
     last_run_hhmm: str | None = None
     next_run_at: str | None = None
     last_summary: list[SchedulerStockSummary] = Field(default_factory=list)
+
+
+class FusionStatusResponse(BaseModel):
+    configured: bool
+    model: str
+    host: str
+    env_hint: str = "backend/.env"
+
+
+class FusionAnalyzeRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=24, description="股票代码，如 SH600519 / 600519")
+    anchor_time: str | None = Field(
+        default=None,
+        description="决策锚点（YYYY-MM-DD HH:MM），留空默认最新已收盘交易日 15:00",
+    )
+    lookback_days: int = Field(default=10, ge=1, le=30)
+    max_news: int = Field(default=50, ge=1, le=100)
+    refresh_news: bool = Field(default=False, description="分析前是否主动抓取一次最新新闻/公告")
+    force_refresh: bool = Field(default=False, description="是否忽略缓存强制重新调用大模型生成")
+
+
+class FusionAuditOut(BaseModel):
+    anchor_time: str
+    lookback_days: int
+    window_start: str
+    decay_lambda: float
+    total_candidate_news: int
+    aligned_news_count: int
+    excluded_future_news_count: int
+    excluded_too_old_news_count: int
+    excluded_future_news_samples: list[str] = Field(default_factory=list)
+    total_candidate_bars: int
+    aligned_bars_count: int
+    excluded_future_bars_count: int
+    last_closed_bar_time: str
+    assertion_passed: bool
+
+
+class FusionOnMarketOut(BaseModel):
+    anchor_close: float
+    last_bar_time: str
+    horizon_bars: int
+    num_paths: int
+    mu_ret: float
+    sigma_vol: float
+    hist_vol_median: float
+    p_up_in: float
+    q05_ret: float
+    q25_ret: float
+    q75_ret: float
+    q95_ret: float
+    price_q05: float
+    price_q25: float
+    price_q75: float
+    price_q95: float
+    tech_bias: float
+    tech_summary: str
+    ma_signal: str
+    macd_signal: str
+    rsi_signal: str
+    latest_main_flow: float | None = None
+
+
+class FusionQuantNewsItemOut(BaseModel):
+    news_id: str
+    published_at: str
+    age_hours: float
+    decay_weight: float
+    session_bucket: str
+    source: str
+    media_name: str
+    title: str
+    url: str
+    event_type: str
+    direction: str
+    polarity_score: float
+    impact_intensity: float
+    confidence: float
+    half_life_bars: int
+    evidence_span: str
+    effective_weight: float
+
+
+class FusionOffMarketOut(BaseModel):
+    s_ext: float
+    i_ext: float
+    d_ext: float
+    avg_confidence: float
+    bullish_count: int
+    neutral_count: int
+    bearish_count: int
+    items: list[FusionQuantNewsItemOut] = Field(default_factory=list)
+
+
+class FusionScoreOut(BaseModel):
+    z_in: float
+    z_ext: float
+    vol_gate: float
+    z_total: float
+    p_fusion: float
+    csi: float
+    regime: str
+    quadrant_code: str
+    quadrant_title: str
+    quadrant_desc: str
+    formula_trace: str
+
+
+class FusionReportSectionsOut(BaseModel):
+    market_state: str = ""
+    news_impact: str = ""
+    fusion_verdict: str = ""
+    risk_watch: str = ""
+
+
+class FusionLLMUsageOut(BaseModel):
+    calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    reasoning_tokens: int = 0
+    total_tokens: int = 0
+    elapsed_ms: int = 0
+
+
+class GraphNewsNodeOut(BaseModel):
+    id: str
+    title: str
+    published_at: str
+    event_type: str
+    direction: str
+    polarity_score: float
+    impact_intensity: float
+    evidence_span: str
+
+
+class GraphAnomalyNodeOut(BaseModel):
+    id: str
+    date: str
+    close: float
+    pct_change: float
+    anomaly_type: str
+    detail: str
+    severity: float
+
+
+class GraphEdgeOut(BaseModel):
+    source_id: str
+    target_id: str
+    mechanism: str
+    lag_hours: float
+    direction: str
+    strength: float
+    evidence_span: str
+
+
+class EventGraphOut(BaseModel):
+    news_nodes: list[GraphNewsNodeOut] = Field(default_factory=list)
+    anomaly_nodes: list[GraphAnomalyNodeOut] = Field(default_factory=list)
+    edges: list[GraphEdgeOut] = Field(default_factory=list)
+    disclaimer: str = ""
+
+
+class FusionAnalyzeResponse(BaseModel):
+    symbol: str
+    stock_name: str
+    generated_at: str
+    llm_model: str
+    llm_host: str
+    cached: bool = False
+    llm_usage: FusionLLMUsageOut = Field(default_factory=FusionLLMUsageOut)
+    audit: FusionAuditOut
+    on_market: FusionOnMarketOut
+    off_market: FusionOffMarketOut
+    fusion: FusionScoreOut
+    report_sections: FusionReportSectionsOut
+    markdown_report: str
+    event_graph: EventGraphOut | None = None
+
+
+class FusionDebateRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=24)
+    anchor_time: str | None = None
+    lookback_days: int = Field(default=10, ge=1, le=30)
+    max_news: int = Field(default=50, ge=1, le=100)
+    force_refresh: bool = False
+
+
+class DebateRoleOut(BaseModel):
+    role: str
+    stance: str
+    summary: str
+    key_points: list[str] = Field(default_factory=list)
+    cited_news: list[str] = Field(default_factory=list)
+
+
+class JudgeVerdictOut(BaseModel):
+    bull_weight_pct: int
+    bear_weight_pct: int
+    confidence: str
+    fact_check_passed: bool
+    verdict: str
+    invalidation_conditions: list[str] = Field(default_factory=list)
+
+
+class FusionDebateResponse(BaseModel):
+    symbol: str
+    stock_name: str
+    anchor_time: str
+    llm_model: str
+    cached: bool = False
+    llm_usage: FusionLLMUsageOut = Field(default_factory=FusionLLMUsageOut)
+    bull: DebateRoleOut
+    bear: DebateRoleOut
+    judge: JudgeVerdictOut
+
+
+class AblationGroupOut(BaseModel):
+    name: str
+    feature_set: str
+    feature_count: int
+    accuracy_pct: float
+    auc: float
+    rank_ic: float
+    brier_score: float
+
+
+class RollingFoldOut(BaseModel):
+    fold: int
+    train_start: str
+    train_end: str
+    val_start: str
+    val_end: str
+    train_size: int
+    val_size: int
+    fusion_acc_pct: float
+    onmarket_acc_pct: float
+
+
+class FeatureImportanceOut(BaseModel):
+    feature: str
+    modality: str
+    weight: float
+
+
+class FusionAblationResponse(BaseModel):
+    symbol: str
+    stock_name: str
+    total_samples: int
+    news_covered_days: int
+    horizon_days: int
+    split_protocol: str
+    zero_leakage_verified: bool
+    groups: list[AblationGroupOut] = Field(default_factory=list)
+    folds: list[RollingFoldOut] = Field(default_factory=list)
+    top_features: list[FeatureImportanceOut] = Field(default_factory=list)
+    conclusion: str = ""
