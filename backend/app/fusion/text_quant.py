@@ -197,7 +197,33 @@ def quantify_aligned_news_with_llm(
 
     quantified: list[QuantifiedNewsItem] = []
     for base in aligned_news:
-        entry = by_id.get(base.news_id.upper(), {})
+        entry = by_id.get(base.news_id.upper())
+        if not entry:
+            # Never fabricate fake neutral 0.4/0.7 scores when LLM omits an item:
+            # mark explicitly as omitted with 0 weight so S_ext/I_ext are unpolluted.
+            quantified.append(
+                QuantifiedNewsItem(
+                    news_id=base.news_id,
+                    published_at=base.published_at,
+                    age_hours=base.age_hours,
+                    decay_weight=base.decay_weight,
+                    session_bucket=base.session_bucket,
+                    source=base.source,
+                    media_name=base.media_name,
+                    title=base.title,
+                    url=base.url,
+                    event_type="模型未返回",
+                    direction="NEUTRAL",
+                    polarity_score=0.0,
+                    impact_intensity=0.0,
+                    confidence=0.0,
+                    half_life_bars=1,
+                    evidence_span="（模型本批次未返回该条结构化评分，已置零权重排除）",
+                    effective_weight=0.0,
+                )
+            )
+            continue
+
         raw_dir = str(entry.get("direction") or "NEUTRAL").strip().upper()
         if raw_dir not in ("BULLISH", "NEUTRAL", "BEARISH"):
             raw_dir = "NEUTRAL"

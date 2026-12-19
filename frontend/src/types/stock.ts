@@ -370,6 +370,7 @@ export interface FusionAnalyzeResult {
   generated_at: string;
   llm_model: string;
   llm_host: string;
+  market_data_source?: string;
   cached?: boolean;
   llm_usage?: FusionLLMUsage;
   audit: FusionAudit;

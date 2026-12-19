@@ -425,6 +425,87 @@ def test_rolling_ablation_zero_leakage_and_metrics() -> None:
         assert 0.0 <= g.auc <= 1.0
         assert -1.0 <= g.rank_ic <= 1.0
         assert 0.0 <= g.brier_score <= 1.0
-    # Verify strict chronological fold ordering (train_end < val_start)
+    # Verify strict chronological fold ordering with T+H purge gap (train_end < val_start)
     for f in res.folds:
         assert f.train_start <= f.train_end < f.val_start <= f.val_end
+    # Verify pure off-market group has 4 pure text features and fusion adds interaction (8+4+1=13)
+    assert res.groups[0].feature_count == 8
+    assert res.groups[1].feature_count == 4
+    assert res.groups[2].feature_count == 13
+
+
+def test_audit_hardening_seconds_cutoff_and_omitted_llm_item() -> None:
+    from app.fusion.text_quant import quantify_aligned_news_with_llm
+
+    bars = _sample_daily_bars()
+    # 15:00:59 MUST be rejected at 15:00 cutoff; missing timestamp MUST also be rejected
+    news = [
+        {
+            "id": 1,
+            "published_at": "2026-12-11 14:59:59",
+            "source": "eastmoney",
+            "media_name": "东方财富",
+            "title": "收盘前最后一秒合法快讯",
+            "clean_content": "收盘前发布，应纳入。",
+            "url": "https://example.com/ok",
+        },
+        {
+            "id": 2,
+            "published_at": "2026-12-11 15:00:59",
+            "source": "eastmoney",
+            "media_name": "东方财富",
+            "title": "收盘后59秒越界快讯",
+            "clean_content": "晚于15:00:00，必须拦截。",
+            "url": "https://example.com/leak",
+        },
+        {
+            "id": 3,
+            "published_at": "",
+            "source": "eastmoney",
+            "media_name": "东方财富",
+            "title": "缺失发布时间新闻",
+            "clean_content": "无发布时间，不可纳入。",
+            "url": "https://example.com/empty",
+        },
+    ]
+    aligned = build_aligned_dataset(
+        symbol="SH600519",
+        raw_bars=bars,
+        raw_news_rows=news,
+        anchor_time="2026-12-11 15:00",
+        lookback_days=5,
+    )
+    assert aligned.audit.aligned_news_count == 1
+    assert aligned.audit.excluded_future_news_count == 1
+    assert aligned.news[0].title == "收盘前最后一秒合法快讯"
+
+    # When LLM omits an item (returns empty items list), it must be marked zero-weight, NOT fake 0.4/0.7
+    class _EmptyLLM(OpenAICompatibleLLMClient):
+        def __init__(self) -> None:
+            super().__init__(
+                LLMConfig(
+                    base_url="http://10.3.68.122:30088/llm-gw/v1",
+                    api_key="test-key",
+                    model="deepseek-v4.1-flash",
+                    fallback_models=("deepseek-v4.1-flash",),
+                    timeout_seconds=10.0,
+                )
+            )
+
+        def chat_json(self, system_prompt, user_prompt, *, temperature=0.0, max_tokens=1800):
+            return {"items": []}
+
+    summary = quantify_aligned_news_with_llm(
+        symbol="SH600519",
+        stock_name="贵州茅台",
+        anchor_time=aligned.audit.anchor_time,
+        aligned_news=aligned.news,
+        llm_client=_EmptyLLM(),
+    )
+    assert len(summary.items) == 1
+    assert summary.items[0].event_type == "模型未返回"
+    assert summary.items[0].confidence == 0.0
+    assert summary.items[0].impact_intensity == 0.0
+    assert summary.items[0].effective_weight == 0.0
+    assert summary.s_ext == 0.0
+    assert summary.i_ext == 0.0

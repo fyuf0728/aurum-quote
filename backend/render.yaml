@@ -9,7 +9,7 @@ services:
     healthCheckPath: /api/v1/health
     envVars:
       - key: DATA_SOURCE
-        value: mock
+        value: real
       - key: ALLOWED_ORIGINS
         value: "*"
       - key: CACHE_TTL_SECONDS

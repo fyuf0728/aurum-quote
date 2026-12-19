@@ -106,20 +106,30 @@ def clean_text(raw: str) -> str:
 
 
 def normalize_pub_time(raw_time: str) -> str:
-    """Normalize published_at into standard 'YYYY-MM-DD HH:MM'."""
+    """
+    Normalize published_at while preserving second-level precision when present
+    (so '15:00:59' is never truncated to '15:00' and never leaks past a 15:00 cutoff).
+    Never fabricates current time for missing timestamps (returns '' so aligner rejects it).
+    """
     s = (raw_time or "").strip()
     if not s:
-        return datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M")
+        return ""
 
-    # Already ISO-like: 2026-11-30 10:23:52 or 2026/11/30T10:23
-    m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{1,2}))?", s)
+    # ISO-like with optional seconds: 2026-11-30 10:23:52 or 2026/11/30T10:23
+    m = re.match(
+        r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?",
+        s,
+    )
     if m:
         yyyy, mm, dd = int(m.group(1)), int(m.group(2)), int(m.group(3))
         hh = int(m.group(4)) if m.group(4) is not None else 0
         mi = int(m.group(5)) if m.group(5) is not None else 0
+        sec = int(m.group(6)) if m.group(6) is not None else None
+        if sec is not None and sec > 0:
+            return f"{yyyy:04d}-{mm:02d}-{dd:02d} {hh:02d}:{mi:02d}:{sec:02d}"
         return f"{yyyy:04d}-{mm:02d}-{dd:02d} {hh:02d}:{mi:02d}"
 
-    return s[:16]
+    return s[:19]
 
 
 def make_content_hash(stock_code: str, title_clean: str, published_at: str) -> str:

@@ -304,12 +304,15 @@ export function FusionPanel({ symbol, stockName, cnColorMode }: FusionPanelProps
                 纳入全部 {result.audit.aligned_news_count} 条新闻（拦截未来{" "}
                 {result.audit.excluded_future_news_count} 条）
               </span>
+              {result.market_data_source && (
+                <span>行情源 {result.market_data_source}</span>
+              )}
               {usage && usage.calls > 0 && (
                 <span className="fusion-meta-usage">
                   {result.llm_model}
-                  {result.cached ? " · 缓存命中" : ""} · {usage.total_tokens.toLocaleString()} tokens（输入{" "}
-                  {usage.prompt_tokens.toLocaleString()} / 输出{" "}
-                  {usage.completion_tokens.toLocaleString()}）· {(usage.elapsed_ms / 1000).toFixed(1)}s
+                  {result.cached
+                    ? ` · 缓存命中（本次新增 0 tokens · 原分析 ${usage.total_tokens.toLocaleString()} tokens）`
+                    : ` · ${usage.total_tokens.toLocaleString()} tokens（输入 ${usage.prompt_tokens.toLocaleString()} / 输出 ${usage.completion_tokens.toLocaleString()}）· ${(usage.elapsed_ms / 1000).toFixed(1)}s`}
                 </span>
               )}
             </div>

@@ -409,6 +409,7 @@ class FusionAnalyzeResponse(BaseModel):
     generated_at: str
     llm_model: str
     llm_host: str
+    market_data_source: str = "real"
     cached: bool = False
     llm_usage: FusionLLMUsageOut = Field(default_factory=FusionLLMUsageOut)
     audit: FusionAuditOut

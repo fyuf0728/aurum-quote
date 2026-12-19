@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -125,6 +126,19 @@ _fusion_cache: dict[str, tuple[float, FusionAnalyzeResponse]] = {}
 _fusion_raw_cache: dict[str, tuple[float, tuple[AlignedDataset, FusionAnalysisResult]]] = {}
 _debate_cache: dict[str, tuple[float, FusionDebateResponse]] = {}
 _ablation_cache: dict[str, tuple[float, FusionAblationResponse]] = {}
+_inflight_guard = threading.Lock()
+_inflight_locks: dict[str, threading.Lock] = {}
+
+
+def _get_inflight_lock(key: str) -> threading.Lock:
+    with _inflight_guard:
+        if len(_inflight_locks) > 128:
+            _inflight_locks.clear()
+        lock = _inflight_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _inflight_locks[key] = lock
+        return lock
 
 
 def _ttl_get(store: dict[str, tuple[float, Any]], key: str) -> Any | None:
@@ -451,97 +465,113 @@ def analyze_stock_fusion(body: FusionAnalyzeRequest) -> FusionAnalyzeResponse:
         if cached_resp is not None:
             return cached_resp.model_copy(update={"cached": True})
 
-    code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
-    db_path = _get_intel_db_path()
+    # Coalesce concurrent identical requests so two tabs never double-bill LLM tokens
+    req_lock = _get_inflight_lock(fusion_key)
+    with req_lock:
+        if not body.force_refresh and not body.refresh_news:
+            cached_resp = _fusion_cache_get(fusion_key)
+            if cached_resp is not None:
+                return cached_resp.model_copy(update={"cached": True})
 
-    # 1. Gather on-market daily OHLCV (full 1Y history) & capital flow
-    quote_data, _, _ = _adapter.get_quote(norm)
-    history_data, _, _ = _adapter.get_history(norm, "1Y")
-    moneyflow_days = []
-    if isinstance(_adapter, RealDataAdapter):
-        flow_data, _, _ = _adapter.get_money_flow(norm, days=15)
-        if flow_data.supported:
-            moneyflow_days = flow_data.days
+        code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
+        db_path = _get_intel_db_path()
 
-    # 2. Gather off-market news & filings from Step-2 SQLite store (optionally refresh first)
-    repo = IntelRepository(db_path=db_path)
-    news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
-    if (body.refresh_news or not news_rows) and norm.market == "CN":
-        try:
-            run_ingest_with_report(
-                query=code6,
-                source="all",
-                limit=15,
-                from_sample=os.getenv("INTEL_USE_SAMPLE", "0") == "1",
-                db_path=db_path,
+        # 1. Gather on-market daily OHLCV (full 1Y history) & capital flow
+        quote_data, _, _ = _adapter.get_quote(norm)
+        history_data, hist_source, hist_fallback = _adapter.get_history(norm, "1Y")
+        # In formal real mode, NEVER allow silent mock fallback K-lines into fusion analysis!
+        if DATA_SOURCE == "real" and (hist_fallback or str(hist_source).startswith("mock")):
+            raise HTTPException(
+                status_code=503,
+                detail="真实历史行情源暂时不可达，已阻止模拟行情进入正式融合研判，请稍后重试。",
             )
-            news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
-        except Exception:  # noqa: BLE001
-            pass
 
-    # 3. Strictly align both modalities <= T_anchor (hard assertions inside)
-    try:
-        aligned = build_aligned_dataset(
-            symbol=norm.symbol,
-            raw_bars=history_data.points,
-            raw_news_rows=news_rows,
-            raw_moneyflow_days=moneyflow_days,
-            anchor_time=body.anchor_time,
-            lookback_days=body.lookback_days,
-            max_news=body.max_news,
+        moneyflow_days = []
+        if isinstance(_adapter, RealDataAdapter):
+            flow_data, _, _ = _adapter.get_money_flow(norm, days=15)
+            if flow_data.supported:
+                moneyflow_days = flow_data.days
+
+        # 2. Gather off-market news & filings from Step-2 SQLite store (optionally refresh first)
+        repo = IntelRepository(db_path=db_path)
+        news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
+        if (body.refresh_news or not news_rows) and norm.market == "CN":
+            try:
+                run_ingest_with_report(
+                    query=code6,
+                    source="all",
+                    limit=15,
+                    from_sample=os.getenv("INTEL_USE_SAMPLE", "0") == "1",
+                    db_path=db_path,
+                )
+                news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
+            except Exception:  # noqa: BLE001
+                pass
+
+        # 3. Strictly align both modalities <= T_anchor (hard assertions inside)
+        try:
+            aligned = build_aligned_dataset(
+                symbol=norm.symbol,
+                raw_bars=history_data.points,
+                raw_news_rows=news_rows,
+                raw_moneyflow_days=moneyflow_days,
+                anchor_time=body.anchor_time,
+                lookback_days=body.lookback_days,
+                max_news=body.max_news,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        # 4. Run LLM quantification + explicit fusion formula + evidence-constrained report
+        try:
+            result = run_fusion_pipeline(
+                symbol=norm.symbol,
+                stock_name=quote_data.name,
+                aligned=aligned,
+            )
+        except LLMNotConfiguredError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except LLMCallError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        eg_out = None
+        if result.event_graph is not None:
+            eg_out = EventGraphOut(
+                news_nodes=[GraphNewsNodeOut(**asdict(n)) for n in result.event_graph.news_nodes],
+                anomaly_nodes=[GraphAnomalyNodeOut(**asdict(a)) for a in result.event_graph.anomaly_nodes],
+                edges=[GraphEdgeOut(**asdict(e)) for e in result.event_graph.edges],
+                disclaimer=result.event_graph.disclaimer,
+            )
+
+        response = FusionAnalyzeResponse(
+            symbol=result.symbol,
+            stock_name=result.stock_name,
+            generated_at=result.generated_at,
+            llm_model=result.llm_model,
+            llm_host=result.llm_host,
+            market_data_source=str(hist_source),
+            cached=False,
+            llm_usage=FusionLLMUsageOut(**result.llm_usage),
+            audit=FusionAuditOut(**result.audit),
+            on_market=FusionOnMarketOut(**asdict(result.on_market)),
+            off_market=FusionOffMarketOut(
+                s_ext=result.off_market.s_ext,
+                i_ext=result.off_market.i_ext,
+                d_ext=result.off_market.d_ext,
+                avg_confidence=result.off_market.avg_confidence,
+                bullish_count=result.off_market.bullish_count,
+                neutral_count=result.off_market.neutral_count,
+                bearish_count=result.off_market.bearish_count,
+                items=[FusionQuantNewsItemOut(**asdict(it)) for it in result.off_market.items],
+            ),
+            fusion=FusionScoreOut(**asdict(result.fusion)),
+            report_sections=FusionReportSectionsOut(**result.report_sections),
+            markdown_report=result.markdown_report,
+            event_graph=eg_out,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    # 4. Run LLM quantification + explicit fusion formula + evidence-constrained report
-    try:
-        result = run_fusion_pipeline(
-            symbol=norm.symbol,
-            stock_name=quote_data.name,
-            aligned=aligned,
-        )
-    except LLMNotConfiguredError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except LLMCallError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-    eg_out = None
-    if result.event_graph is not None:
-        eg_out = EventGraphOut(
-            news_nodes=[GraphNewsNodeOut(**asdict(n)) for n in result.event_graph.news_nodes],
-            anomaly_nodes=[GraphAnomalyNodeOut(**asdict(a)) for a in result.event_graph.anomaly_nodes],
-            edges=[GraphEdgeOut(**asdict(e)) for e in result.event_graph.edges],
-            disclaimer=result.event_graph.disclaimer,
-        )
-
-    response = FusionAnalyzeResponse(
-        symbol=result.symbol,
-        stock_name=result.stock_name,
-        generated_at=result.generated_at,
-        llm_model=result.llm_model,
-        llm_host=result.llm_host,
-        cached=False,
-        llm_usage=FusionLLMUsageOut(**result.llm_usage),
-        audit=FusionAuditOut(**result.audit),
-        on_market=FusionOnMarketOut(**asdict(result.on_market)),
-        off_market=FusionOffMarketOut(
-            s_ext=result.off_market.s_ext,
-            i_ext=result.off_market.i_ext,
-            d_ext=result.off_market.d_ext,
-            avg_confidence=result.off_market.avg_confidence,
-            bullish_count=result.off_market.bullish_count,
-            neutral_count=result.off_market.neutral_count,
-            bearish_count=result.off_market.bearish_count,
-            items=[FusionQuantNewsItemOut(**asdict(it)) for it in result.off_market.items],
-        ),
-        fusion=FusionScoreOut(**asdict(result.fusion)),
-        report_sections=FusionReportSectionsOut(**result.report_sections),
-        markdown_report=result.markdown_report,
-        event_graph=eg_out,
-    )
-    _fusion_cache_set(fusion_key, response)
-    _ttl_set(_fusion_raw_cache, fusion_key, (aligned, result))
-    return response
+        _fusion_cache_set(fusion_key, response)
+        _ttl_set(_fusion_raw_cache, fusion_key, (aligned, result))
+        return response
 
 
 @app.post("/api/fusion/debate", response_model=FusionDebateResponse, tags=["Fusion"])

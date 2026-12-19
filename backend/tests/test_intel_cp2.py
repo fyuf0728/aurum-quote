@@ -31,9 +31,11 @@ def test_clean_title_and_text_strips_html_and_boilerplate() -> None:
 
 
 def test_normalize_pub_time_and_hash_stability() -> None:
-    assert normalize_pub_time("2026-11-30 10:23:52") == "2026-11-30 10:23"
+    assert normalize_pub_time("2026-11-30 10:23:52") == "2026-11-30 10:23:52"
+    assert normalize_pub_time("2026-11-30 10:23:00") == "2026-11-30 10:23"
     assert normalize_pub_time("2026/12/2 9:05") == "2026-12-02 09:05"
-    h1 = make_content_hash("600519", "测试标题", "2026-11-30 10:23")
+    assert normalize_pub_time("") == ""
+    h1 = make_content_hash("600519", "测试标题", "2026-11-30 10:23:52")
     h2 = make_content_hash("600519", "测试标题", "2026-11-30 22:59")
     assert h1 == h2
 

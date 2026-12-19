@@ -228,8 +228,12 @@ def run_rolling_ablation(
         ("窗口新闻情绪", "场外"),
         ("新闻热度(对数条数)", "场外"),
         ("利好新闻占比", "场外"),
+        ("窗口情绪分歧度", "场外"),
+    ]
+    inter_names = [
         ("情绪×波动交互项", "融合交互"),
     ]
+    X_inter_all: list[list[float]] = []
 
     vols = [float(max(1, b.volume)) for b in enriched]
     for i in range(start_idx, end_idx):
@@ -268,29 +272,35 @@ def run_rolling_ablation(
             s_ext = sum(w * pol for w, (_, pol) in zip(ws, win_news)) / max(w_sum, 1e-6)
             bull_ratio = sum(1 for _, pol in win_news if pol > 0.05) / len(win_news)
             n_log = math.log(1.0 + len(win_news))
+            d_ext = math.sqrt(
+                sum(w * (pol - s_ext) ** 2 for w, (_, pol) in zip(ws, win_news)) / max(w_sum, 1e-6)
+            )
         else:
             s_ext = 0.0
             bull_ratio = 0.5
             n_log = 0.0
+            d_ext = 0.0
 
         fut_c = max(float(enriched[i + horizon_days].close), 1e-6)
         fwd_ret = math.log(fut_c / c)
 
         dates.append(str(b.time))
         X_in_all.append([mom5, mom10, vol20, rsi12, macd_h, r_gap, r_body, v_rel])
-        X_ext_all.append([s_ext, n_log, bull_ratio, s_ext * vol20])
+        X_ext_all.append([s_ext, n_log, bull_ratio, d_ext])
+        X_inter_all.append([s_ext * vol20])
         y_ret.append(fwd_ret)
         y_bin.append(1 if fwd_ret > 0 else 0)
 
     n_total = len(dates)
-    # 3-fold strictly chronological expanding window splits (no shuffle!)
+    # 3-fold strictly chronological purged expanding window splits (no shuffle, T+H label embargo!)
+    # Every training sample i has label endpoint i + horizon_days <= va_s (zero label overlap with val!)
     cut1 = int(n_total * 0.50)
     cut2 = int(n_total * 0.67)
     cut3 = int(n_total * 0.83)
     fold_bounds = [
-        (1, 0, cut1, cut1, cut2),
-        (2, 0, cut2, cut2, cut3),
-        (3, 0, cut3, cut3, n_total),
+        (1, 0, max(10, cut1 - horizon_days), cut1, cut2),
+        (2, 0, max(10, cut2 - horizon_days), cut2, cut3),
+        (3, 0, max(10, cut3 - horizon_days), cut3, n_total),
     ]
 
     def _eval_modality(X_full: list[list[float]]) -> tuple[list[float], list[int], list[float], list[float], list[float]]:
@@ -301,7 +311,7 @@ def run_rolling_ablation(
         last_w: list[float] = []
 
         for _f, tr_s, tr_e, va_s, va_e in fold_bounds:
-            assert tr_e <= va_s, "Time order violated!"
+            assert tr_e + horizon_days <= va_s, "CRITICAL: Training label horizon overlapped validation window!"
             X_tr_raw = X_full[tr_s:tr_e]
             y_tr = y_bin[tr_s:tr_e]
             X_va_raw = X_full[va_s:va_e]
@@ -321,7 +331,7 @@ def run_rolling_ablation(
 
         return oof_probs, oof_y, oof_ret, fold_accs, last_w
 
-    X_fusion_all = [a + b for a, b in zip(X_in_all, X_ext_all)]
+    X_fusion_all = [a + b + c_i for a, b, c_i in zip(X_in_all, X_ext_all, X_inter_all)]
 
     p_in, y_oof, r_oof, acc_in_folds, _ = _eval_modality(X_in_all)
     p_ext, _, _, _, _ = _eval_modality(X_ext_all)
@@ -340,9 +350,14 @@ def run_rolling_ablation(
             brier_score=round(brier, 4),
         )
 
-    m_in = _pack_metrics("仅场内盘面特征", "f_in (量价/指标/KiT五维)", len(in_names), p_in)
-    m_ext = _pack_metrics("仅场外新闻特征", "f_ext (截断新闻情绪/热度)", len(ext_names), p_ext)
-    m_fus = _pack_metrics("场内外融合特征", "f_in + f_ext (跨模态拼接)", len(in_names) + len(ext_names), p_fus)
+    m_in = _pack_metrics("仅场内盘面特征", "f_in (量价/指标/五维结构)", len(in_names), p_in)
+    m_ext = _pack_metrics("仅场外新闻特征", "f_ext (纯文本情绪/热度/分歧)", len(ext_names), p_ext)
+    m_fus = _pack_metrics(
+        "场内外融合特征",
+        "f_in + f_ext + 交互项",
+        len(in_names) + len(ext_names) + len(inter_names),
+        p_fus,
+    )
 
     folds_out: list[RollingFoldInfo] = []
     for idx, (f_id, tr_s, tr_e, va_s, va_e) in enumerate(fold_bounds):
@@ -360,7 +375,7 @@ def run_rolling_ablation(
             )
         )
 
-    all_names = in_names + ext_names
+    all_names = in_names + ext_names + inter_names
     feat_rank = sorted(
         [
             FeatureImportanceItem(feature=fname, modality=mod, weight=round(w_val, 4))
@@ -393,7 +408,7 @@ def run_rolling_ablation(
         total_samples=n_total,
         news_covered_days=news_covered,
         horizon_days=horizon_days,
-        split_protocol="3轮时间顺序扩展窗口（禁止随机打乱，均值方差仅在训练集拟合）",
+        split_protocol=f"3轮时间顺序扩展窗口（含 T+{horizon_days} 标签隔离带 Purge，禁止随机打乱，均值方差仅在训练集拟合）",
         zero_leakage_verified=True,
         groups=[m_in, m_ext, m_fus],
         folds=folds_out,
