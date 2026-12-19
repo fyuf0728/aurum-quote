@@ -52,6 +52,22 @@ class FeatureImportanceItem:
 
 
 @dataclass
+class CalibrationSummary:
+    eval_samples: int
+    val_period: str
+    horizon_days: int
+    raw_accuracy_pct: float
+    raw_auc: float
+    raw_brier: float
+    raw_ece: float
+    cal_accuracy_pct: float
+    cal_auc: float
+    cal_brier: float
+    cal_ece: float
+    note: str
+
+
+@dataclass
 class RollingAblationResult:
     symbol: str
     total_samples: int
@@ -62,6 +78,7 @@ class RollingAblationResult:
     groups: list[AblationGroupMetrics] = field(default_factory=list)
     folds: list[RollingFoldInfo] = field(default_factory=list)
     top_features: list[FeatureImportanceItem] = field(default_factory=list)
+    calibration: CalibrationSummary | None = None
     conclusion: str = ""
 
 
@@ -175,6 +192,28 @@ def _spearman_rank_ic(scores: Sequence[float], returns: Sequence[float]) -> floa
     return num / (den_x * den_y)
 
 
+def _expected_calibration_error(y_true: Sequence[int], probs: Sequence[float], n_bins: int = 5) -> float:
+    """Compute standard n-bin Expected Calibration Error (ECE) on out-of-sample predictions."""
+    n = len(y_true)
+    if n == 0:
+        return 0.0
+    ece = 0.0
+    for b in range(n_bins):
+        lo = b / n_bins
+        hi = (b + 1) / n_bins
+        idxs = [
+            i
+            for i, p in enumerate(probs)
+            if (lo <= p < hi) or (b == n_bins - 1 and p == 1.0)
+        ]
+        if not idxs:
+            continue
+        avg_conf = sum(probs[i] for i in idxs) / len(idxs)
+        avg_acc = sum(y_true[i] for i in idxs) / len(idxs)
+        ece += (len(idxs) / n) * abs(avg_acc - avg_conf)
+    return round(ece, 4)
+
+
 def run_rolling_ablation(
     symbol: str,
     raw_bars: Sequence[HistoryPoint],
@@ -234,6 +273,8 @@ def run_rolling_ablation(
         ("情绪×波动交互项", "融合交互"),
     ]
     X_inter_all: list[list[float]] = []
+    Z_formula_all: list[float] = []
+    vol_history: list[float] = []
 
     vols = [float(max(1, b.volume)) for b in enriched]
     for i in range(start_idx, end_idx):
@@ -288,6 +329,18 @@ def run_rolling_ablation(
         X_in_all.append([mom5, mom10, vol20, rsi12, macd_h, r_gap, r_body, v_rel])
         X_ext_all.append([s_ext, n_log, bull_ratio, d_ext])
         X_inter_all.append([s_ext * vol20])
+
+        # Compute explicit main fusion formula Z_total strictly <= bar_i for out-of-sample Platt calibration
+        vol_history.append(vol20)
+        sorted_vh = sorted(vol_history)
+        med_vol = sorted_vh[len(sorted_vh) // 2] if sorted_vh else max(vol20, 0.01)
+        vol_gate_i = max(0.55, min(1.15, med_vol / (vol20 + 1e-4)))
+        tech_b = max(-0.6, min(0.6, (0.2 if macd_h > 0 else -0.2) + (0.15 if rsi12 < 0.35 else (-0.15 if rsi12 > 0.65 else 0.0))))
+        z_in_i = 0.55 * (mom5 / (vol20 * math.sqrt(horizon_days) + 1e-4)) + 0.65 * tech_b
+        i_ext_i = min(1.0, n_log / 2.2) * (0.4 + 0.6 * abs(s_ext)) if win_news else 0.0
+        z_ext_i = 1.50 * (s_ext * i_ext_i) / (1.0 + d_ext)
+        Z_formula_all.append(vol_gate_i * (z_in_i + z_ext_i))
+
         y_ret.append(fwd_ret)
         y_bin.append(1 if fwd_ret > 0 else 0)
 
@@ -336,6 +389,49 @@ def run_rolling_ablation(
     p_in, y_oof, r_oof, acc_in_folds, _ = _eval_modality(X_in_all)
     p_ext, _, _, _, _ = _eval_modality(X_ext_all)
     p_fus, _, _, acc_fus_folds, w_fus = _eval_modality(X_fusion_all)
+
+    # Independent out-of-sample Platt calibration of the explicit main fusion formula Z_total
+    # (fit 1D Platt scaling strictly on each fold's purged training window, evaluate on val window)
+    oof_raw_p: list[float] = []
+    oof_cal_p: list[float] = []
+    for _f, tr_s, tr_e, va_s, va_e in fold_bounds:
+        assert tr_e + horizon_days <= va_s
+        Z_tr = [[z] for z in Z_formula_all[tr_s:tr_e]]
+        y_tr = y_bin[tr_s:tr_e]
+        Z_va = [[z] for z in Z_formula_all[va_s:va_e]]
+        Z_tr_s, Z_va_s = _standardize_fit_transform(Z_tr, Z_va)
+        w_cal, b_cal = _fit_l2_logistic(Z_tr_s, y_tr)
+        cal_probs = _predict_proba(Z_va_s, w_cal, b_cal)
+        raw_probs = [_sigmoid(z[0]) for z in Z_va]
+        oof_raw_p.extend(raw_probs)
+        oof_cal_p.extend(cal_probs)
+
+    raw_acc = sum(1 for p, yv in zip(oof_raw_p, y_oof) if (1 if p >= 0.5 else 0) == yv) / max(1, len(y_oof))
+    cal_acc = sum(1 for p, yv in zip(oof_cal_p, y_oof) if (1 if p >= 0.5 else 0) == yv) / max(1, len(y_oof))
+    raw_brier = sum((p - yv) ** 2 for p, yv in zip(oof_raw_p, y_oof)) / max(1, len(y_oof))
+    cal_brier = sum((p - yv) ** 2 for p, yv in zip(oof_cal_p, y_oof)) / max(1, len(y_oof))
+    raw_ece = _expected_calibration_error(y_oof, oof_raw_p)
+    cal_ece = _expected_calibration_error(y_oof, oof_cal_p)
+    val_period = f"{dates[fold_bounds[0][3]]} 至 {dates[fold_bounds[-1][4] - 1]}"
+    brier_delta = cal_brier - raw_brier
+    cal_summary = CalibrationSummary(
+        eval_samples=len(y_oof),
+        val_period=val_period,
+        horizon_days=horizon_days,
+        raw_accuracy_pct=round(raw_acc * 100.0, 1),
+        raw_auc=round(_roc_auc(y_oof, oof_raw_p), 4),
+        raw_brier=round(raw_brier, 4),
+        raw_ece=raw_ece,
+        cal_accuracy_pct=round(cal_acc * 100.0, 1),
+        cal_auc=round(_roc_auc(y_oof, oof_cal_p), 4),
+        cal_brier=round(cal_brier, 4),
+        cal_ece=cal_ece,
+        note=(
+            f"在独立验证期（{val_period}，共 {len(y_oof)} 个样本、T+{horizon_days} 日）上，"
+            f"经样本外 Platt 校准后 Brier 误差由 {raw_brier:.4f} 变为 {cal_brier:.4f}（{brier_delta:+.4f}），"
+            f"期望校准误差 ECE 由 {raw_ece:.4f} 变为 {cal_ece:.4f}。"
+        ),
+    )
 
     def _pack_metrics(name: str, fset: str, fcnt: int, probs: list[float]) -> AblationGroupMetrics:
         acc = sum(1 for p, yv in zip(probs, y_oof) if (1 if p >= 0.5 else 0) == yv) / max(1, len(y_oof))
@@ -413,5 +509,6 @@ def run_rolling_ablation(
         groups=[m_in, m_ext, m_fus],
         folds=folds_out,
         top_features=feat_rank,
+        calibration=cal_summary,
         conclusion=conclusion,
     )

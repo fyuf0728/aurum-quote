@@ -5,7 +5,7 @@ from dataclasses import asdict
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator
 
@@ -41,6 +41,7 @@ from app.normalizer import normalize_symbol
 from app.quant.indicators import build_benchmark_comparison
 from app.schemas import (
     AblationGroupOut,
+    CalibrationSummaryOut,
     CompareBenchmarkLiteral,
     DebateRoleOut,
     Envelope,
@@ -128,6 +129,59 @@ _debate_cache: dict[str, tuple[float, FusionDebateResponse]] = {}
 _ablation_cache: dict[str, tuple[float, FusionAblationResponse]] = {}
 _inflight_guard = threading.Lock()
 _inflight_locks: dict[str, threading.Lock] = {}
+
+# Daily LLM token budget guard (resets each Beijing calendar day) to prevent runaway quota drain
+FUSION_DAILY_TOKEN_BUDGET = int(os.getenv("FUSION_DAILY_TOKEN_BUDGET", "150000"))
+_budget_lock = threading.Lock()
+_budget_state: dict[str, Any] = {"day": "", "used": 0}
+
+
+def _cn_today_str() -> str:
+    return datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+
+
+def _get_daily_tokens_used() -> int:
+    today = _cn_today_str()
+    with _budget_lock:
+        if _budget_state["day"] != today:
+            _budget_state["day"] = today
+            _budget_state["used"] = 0
+        return int(_budget_state["used"])
+
+
+def _check_daily_token_budget() -> None:
+    if FUSION_DAILY_TOKEN_BUDGET <= 0:
+        return
+    used = _get_daily_tokens_used()
+    if used >= FUSION_DAILY_TOKEN_BUDGET:
+        raise HTTPException(
+            status_code=429,
+            detail=f"今日大模型 Token 消耗已达预算上限（{used:,} / {FUSION_DAILY_TOKEN_BUDGET:,}），已自动熔断保护额度。",
+        )
+
+
+def _record_daily_tokens(tokens: int) -> None:
+    if tokens <= 0:
+        return
+    today = _cn_today_str()
+    with _budget_lock:
+        if _budget_state["day"] != today:
+            _budget_state["day"] = today
+            _budget_state["used"] = 0
+        _budget_state["used"] = int(_budget_state["used"]) + int(tokens)
+
+
+def _guard_real_market_history(hist_source: str, hist_fallback: bool) -> None:
+    if DATA_SOURCE == "real" and (hist_fallback or str(hist_source).startswith("mock")):
+        raise HTTPException(
+            status_code=503,
+            detail="真实历史行情源暂时不可达，已阻止模拟行情进入正式融合分析，请稍后重试。",
+        )
+
+
+def _latest_fetched_at(news_rows: list[dict[str, Any]]) -> str:
+    vals = [str(r.get("fetched_at") or "").strip() for r in news_rows if r.get("fetched_at")]
+    return max(vals) if vals else ""
 
 
 def _get_inflight_lock(key: str) -> threading.Lock:
@@ -448,6 +502,8 @@ def get_fusion_status() -> FusionStatusResponse:
         configured=cfg.configured,
         model=cfg.model,
         host=cfg.host_display,
+        daily_tokens_used=_get_daily_tokens_used(),
+        daily_token_budget=FUSION_DAILY_TOKEN_BUDGET,
     )
 
 
@@ -479,12 +535,8 @@ def analyze_stock_fusion(body: FusionAnalyzeRequest) -> FusionAnalyzeResponse:
         # 1. Gather on-market daily OHLCV (full 1Y history) & capital flow
         quote_data, _, _ = _adapter.get_quote(norm)
         history_data, hist_source, hist_fallback = _adapter.get_history(norm, "1Y")
-        # In formal real mode, NEVER allow silent mock fallback K-lines into fusion analysis!
-        if DATA_SOURCE == "real" and (hist_fallback or str(hist_source).startswith("mock")):
-            raise HTTPException(
-                status_code=503,
-                detail="真实历史行情源暂时不可达，已阻止模拟行情进入正式融合研判，请稍后重试。",
-            )
+        _guard_real_market_history(hist_source, hist_fallback)
+        _check_daily_token_budget()
 
         moneyflow_days = []
         if isinstance(_adapter, RealDataAdapter):
@@ -528,7 +580,10 @@ def analyze_stock_fusion(body: FusionAnalyzeRequest) -> FusionAnalyzeResponse:
                 symbol=norm.symbol,
                 stock_name=quote_data.name,
                 aligned=aligned,
+                market_data_source=str(hist_source),
+                latest_news_fetched_at=_latest_fetched_at(news_rows),
             )
+            _record_daily_tokens(int(result.llm_usage.get("total_tokens", 0)))
         except LLMNotConfiguredError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except LLMCallError as exc:
@@ -562,6 +617,7 @@ def analyze_stock_fusion(body: FusionAnalyzeRequest) -> FusionAnalyzeResponse:
                 bullish_count=result.off_market.bullish_count,
                 neutral_count=result.off_market.neutral_count,
                 bearish_count=result.off_market.bearish_count,
+                deduplicated_count=result.off_market.deduplicated_count,
                 items=[FusionQuantNewsItemOut(**asdict(it)) for it in result.off_market.items],
             ),
             fusion=FusionScoreOut(**asdict(result.fusion)),
@@ -596,6 +652,7 @@ def debate_stock_fusion(body: FusionDebateRequest) -> FusionDebateResponse:
         client.ensure_configured()
     except LLMNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    _check_daily_token_budget()
 
     if raw_entry is not None:
         aligned, cached_res = raw_entry
@@ -608,7 +665,8 @@ def debate_stock_fusion(body: FusionDebateRequest) -> FusionDebateResponse:
         db_path = _get_intel_db_path()
         quote_data, _, _ = _adapter.get_quote(norm)
         stock_name = quote_data.name
-        history_data, _, _ = _adapter.get_history(norm, "1Y")
+        history_data, hist_source, hist_fallback = _adapter.get_history(norm, "1Y")
+        _guard_real_market_history(hist_source, hist_fallback)
         moneyflow_days = []
         if isinstance(_adapter, RealDataAdapter):
             flow_data, _, _ = _adapter.get_money_flow(norm, days=15)
@@ -650,6 +708,7 @@ def debate_stock_fusion(body: FusionDebateRequest) -> FusionDebateResponse:
             fusion=fusion,
             llm_client=client,
         )
+        _record_daily_tokens(int(debate.llm_usage.get("total_tokens", 0)))
     except LLMNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except LLMCallError as exc:
@@ -688,7 +747,8 @@ def get_fusion_ablation(
 
     code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
     quote_data, _, _ = _adapter.get_quote(norm)
-    history_data, _, _ = _adapter.get_history(norm, "1Y")
+    history_data, hist_source, hist_fallback = _adapter.get_history(norm, "1Y")
+    _guard_real_market_history(hist_source, hist_fallback)
     repo = IntelRepository(db_path=_get_intel_db_path())
     news_rows = repo.list_items(query=code6, source="all", sort="time", limit=300)
 
@@ -714,6 +774,7 @@ def get_fusion_ablation(
         groups=[AblationGroupOut(**asdict(g)) for g in res.groups],
         folds=[RollingFoldOut(**asdict(f)) for f in res.folds],
         top_features=[FeatureImportanceOut(**asdict(fi)) for fi in res.top_features],
+        calibration=CalibrationSummaryOut(**asdict(res.calibration)) if res.calibration else None,
         conclusion=res.conclusion,
     )
     _ttl_set(_ablation_cache, ablation_key, resp)
@@ -739,7 +800,8 @@ def get_fusion_event_graph_preview(
         return cached_fusion.event_graph
 
     code6 = norm.symbol[2:] if norm.market == "CN" and len(norm.symbol) == 8 else norm.symbol
-    history_data, _, _ = _adapter.get_history(norm, "1Y")
+    history_data, hist_source, hist_fallback = _adapter.get_history(norm, "1Y")
+    _guard_real_market_history(hist_source, hist_fallback)
     repo = IntelRepository(db_path=_get_intel_db_path())
     news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
 

@@ -927,6 +927,72 @@ export function FusionBonusLabs({
                 </div>
               </div>
 
+              {ablation.calibration && (
+                <div className="ablation-card">
+                  <div className="fusion-tile-head" style={{ marginBottom: 10 }}>
+                    <h4 style={{ margin: 0 }}>
+                      主公式综合分值 · 独立样本外 Platt 概率校准验证
+                    </h4>
+                    <span className="mono f-sub">
+                      验证期 {ablation.calibration.val_period} · 样本 N=
+                      {ablation.calibration.eval_samples} · T+{ablation.calibration.horizon_days}日
+                    </span>
+                  </div>
+                  <div className="fusion-table-scroll">
+                    <table className="fusion-table">
+                      <thead>
+                        <tr>
+                          <th>概率口径</th>
+                          <th>样本外准确率 (Acc ↑)</th>
+                          <th>ROC-AUC ↑</th>
+                          <th>Brier 误差 (↓)</th>
+                          <th>期望校准误差 ECE (↓)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>未校准显式主公式 P_fusion</td>
+                          <td className="mono">{ablation.calibration.raw_accuracy_pct.toFixed(1)}%</td>
+                          <td className="mono">{ablation.calibration.raw_auc.toFixed(4)}</td>
+                          <td className="mono">{ablation.calibration.raw_brier.toFixed(4)}</td>
+                          <td className="mono">{ablation.calibration.raw_ece.toFixed(4)}</td>
+                        </tr>
+                        <tr className="ablation-fusion-row">
+                          <td style={{ fontWeight: 600, color: "var(--au-gold)" }}>
+                            样本外 Platt 校准概率 P_cal
+                          </td>
+                          <td className="mono">{ablation.calibration.cal_accuracy_pct.toFixed(1)}%</td>
+                          <td className="mono">{ablation.calibration.cal_auc.toFixed(4)}</td>
+                          <td
+                            className="mono"
+                            style={{
+                              color:
+                                ablation.calibration.cal_brier <= ablation.calibration.raw_brier
+                                  ? "var(--au-gold)"
+                                  : undefined,
+                            }}
+                          >
+                            {ablation.calibration.cal_brier.toFixed(4)}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{
+                              color:
+                                ablation.calibration.cal_ece <= ablation.calibration.raw_ece
+                                  ? "var(--au-gold)"
+                                  : undefined,
+                            }}
+                          >
+                            {ablation.calibration.cal_ece.toFixed(4)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="bonus-footnote">{ablation.calibration.note}</p>
+                </div>
+              )}
+
               <div className="ablation-conclusion">{ablation.conclusion}</div>
             </div>
           )}

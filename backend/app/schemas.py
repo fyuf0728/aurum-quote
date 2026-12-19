@@ -248,6 +248,8 @@ class FusionStatusResponse(BaseModel):
     model: str
     host: str
     env_hint: str = "backend/.env"
+    daily_tokens_used: int = 0
+    daily_token_budget: int = 150000
 
 
 class FusionAnalyzeRequest(BaseModel):
@@ -322,6 +324,7 @@ class FusionQuantNewsItemOut(BaseModel):
     half_life_bars: int
     evidence_span: str
     effective_weight: float
+    dedup_factor: float = 1.0
 
 
 class FusionOffMarketOut(BaseModel):
@@ -332,6 +335,7 @@ class FusionOffMarketOut(BaseModel):
     bullish_count: int
     neutral_count: int
     bearish_count: int
+    deduplicated_count: int = 0
     items: list[FusionQuantNewsItemOut] = Field(default_factory=list)
 
 
@@ -486,6 +490,21 @@ class FeatureImportanceOut(BaseModel):
     weight: float
 
 
+class CalibrationSummaryOut(BaseModel):
+    eval_samples: int
+    val_period: str
+    horizon_days: int
+    raw_accuracy_pct: float
+    raw_auc: float
+    raw_brier: float
+    raw_ece: float
+    cal_accuracy_pct: float
+    cal_auc: float
+    cal_brier: float
+    cal_ece: float
+    note: str
+
+
 class FusionAblationResponse(BaseModel):
     symbol: str
     stock_name: str
@@ -497,4 +516,5 @@ class FusionAblationResponse(BaseModel):
     groups: list[AblationGroupOut] = Field(default_factory=list)
     folds: list[RollingFoldOut] = Field(default_factory=list)
     top_features: list[FeatureImportanceOut] = Field(default_factory=list)
+    calibration: CalibrationSummaryOut | None = None
     conclusion: str = ""

@@ -475,7 +475,7 @@ export function FusionPanel({ symbol, stockName, cnColorMode }: FusionPanelProps
                         <tr>
                           <th>编号</th>
                           <th>原始发布时间</th>
-                          <th>衰减权重</th>
+                          <th>衰减 / 归并</th>
                           <th>事件类别</th>
                           <th>方向</th>
                           <th>极性分</th>
@@ -487,13 +487,30 @@ export function FusionPanel({ symbol, stockName, cnColorMode }: FusionPanelProps
                         {result.off_market.items.map((it) => (
                           <tr key={it.news_id}>
                             <td className="mono" style={{ color: "var(--au-gold)" }}>
-                              {it.news_id}
+                              {it.url ? (
+                                <a
+                                  href={it.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ color: "var(--au-gold)", textDecoration: "underline" }}
+                                  title="查看原文出处"
+                                >
+                                  {it.news_id}
+                                </a>
+                              ) : (
+                                it.news_id
+                              )}
                             </td>
                             <td className="mono">
                               {it.published_at}{" "}
                               <span className="f-sub">({it.session_bucket})</span>
                             </td>
-                            <td className="mono">{it.decay_weight.toFixed(3)}</td>
+                            <td className="mono">
+                              {it.decay_weight.toFixed(3)}
+                              {it.dedup_factor !== undefined && it.dedup_factor < 1 && (
+                                <span className="f-sub"> · {it.dedup_factor.toFixed(2)}x</span>
+                              )}
+                            </td>
                             <td>{it.event_type}</td>
                             <td style={{ color: dirColor(it.direction), fontWeight: 600 }}>
                               {directionLabel(it.direction)}

@@ -449,6 +449,8 @@ def render_markdown_report(
     off_market: OffMarketQuantSummary,
     fusion: FusionScoreDetail,
     sections: dict[str, str],
+    market_data_source: str = "real",
+    latest_news_fetched_at: str = "",
 ) -> str:
     """Render a complete, auditable standalone Markdown comprehensive analysis report."""
     audit = aligned.audit
@@ -457,9 +459,10 @@ def render_markdown_report(
         "",
         f"- **决策锚点（T_anchor）**：`{audit.anchor_time}`（北京时间）",
         f"- **回看窗口**：`{audit.window_start}` 至 `{audit.anchor_time}`（共 {audit.lookback_days} 天，衰减系数 $\\lambda={audit.decay_lambda}$/h）",
+        f"- **数据来源追溯**：场内行情源 `{market_data_source}`（最后收盘日 `{on_market.last_bar_time}`）｜ 场外新闻库最近采集 `{latest_news_fetched_at or '库内既有记录'}`",
         f"- **生成模型**：`{llm_model}`（`temperature=0`，受只读证据 JSON 约束）",
         f"- **生成时间**：`{generated_at}`",
-        "- **研究声明**：本报告仅用于《多模态机器学习》课程学术研究，未校准的 CSI 不等同于真实上涨概率，不构成任何投资建议。",
+        "- **研究声明**：本报告仅用于《多模态机器学习》课程学术研究，场内路径分布由截断历史收益率分块自助抽样生成，未校准的 CSI 不等同于真实上涨概率，不构成任何投资建议。",
         "",
         "---",
         "",
@@ -489,7 +492,7 @@ def render_markdown_report(
             "",
             "## 三、场外新闻量化提取与时间衰减汇总",
             "",
-            f"- **窗口聚合向量 `u_win`**：综合情绪 `S_ext = {off_market.s_ext:+.4f}` ｜ 平均影响强度 `I_ext = {off_market.i_ext:.4f}` ｜ 多空分歧度 `D_ext = {off_market.d_ext:.4f}`",
+            f"- **窗口聚合向量 `u_win`**：综合情绪 `S_ext = {off_market.s_ext:+.4f}` ｜ 平均影响强度 `I_ext = {off_market.i_ext:.4f}` ｜ 多空分歧度 `D_ext = {off_market.d_ext:.4f}`（同事件重复报道已按 $1/k$ 调和衰减降权，共折减 {off_market.deduplicated_count} 条重复报道）",
             f"- **方向分布**：利好 {off_market.bullish_count} 条 / 中性 {off_market.neutral_count} 条 / 利空 {off_market.bearish_count} 条",
             "",
         ]
@@ -498,15 +501,17 @@ def render_markdown_report(
     if off_market.items:
         lines.extend(
             [
-                "| 编号 | 原始发布时间 | 时段 | 衰减权重 | 事件类别 | 方向 | 极性分 | 影响强度 | 原文依据片段 |",
-                "| --- | --- | --- | ---: | --- | --- | ---: | ---: | --- |",
+                "| 编号 | 原始发布时间 | 时段 | 衰减权重 | 重复折减 | 事件类别 | 方向 | 极性分 | 影响强度 | 原文依据片段 | 原文链接 |",
+                "| --- | --- | --- | ---: | ---: | --- | --- | ---: | ---: | --- | --- |",
             ]
         )
         for it in off_market.items:
             span_clean = it.evidence_span.replace("|", "/")
+            link_md = f"[原文]({it.url})" if it.url else "—"
             lines.append(
                 f"| `{it.news_id}` | {it.published_at} | {it.session_bucket} | {it.decay_weight:.3f} | "
-                f"{it.event_type} | {it.direction} | {it.polarity_score:+.2f} | {it.impact_intensity:.2f} | {span_clean} |"
+                f"{it.dedup_factor:.2f}x | {it.event_type} | {it.direction} | {it.polarity_score:+.2f} | "
+                f"{it.impact_intensity:.2f} | {span_clean} | {link_md} |"
             )
     else:
         lines.append("> 回看窗口内暂无对齐新闻，场外信号项 `Z_ext = 0.0000`，综合判断完全由场内盘面信号驱动。")
@@ -547,6 +552,8 @@ def run_fusion_pipeline(
     stock_name: str,
     aligned: AlignedDataset,
     llm_client: OpenAICompatibleLLMClient | None = None,
+    market_data_source: str = "real",
+    latest_news_fetched_at: str = "",
 ) -> FusionAnalysisResult:
     """Execute Step 4 Path-1 full decision-level fusion pipeline."""
     client = llm_client or OpenAICompatibleLLMClient()
@@ -583,6 +590,8 @@ def run_fusion_pipeline(
         off_market=off_market,
         fusion=fusion,
         sections=sections,
+        market_data_source=market_data_source,
+        latest_news_fetched_at=latest_news_fetched_at,
     )
 
     return FusionAnalysisResult(

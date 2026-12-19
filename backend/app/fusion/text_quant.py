@@ -33,6 +33,7 @@ class QuantifiedNewsItem:
     half_life_bars: int
     evidence_span: str
     effective_weight: float
+    dedup_factor: float = 1.0
 
 
 @dataclass
@@ -45,6 +46,7 @@ class OffMarketQuantSummary:
     neutral_count: int
     bearish_count: int
     items: list[QuantifiedNewsItem]
+    deduplicated_count: int = 0
 
 
 _TEXT_QUANT_SYSTEM_PROMPT = """你是一位严谨的A股量化金融NLP抽取专家。
@@ -69,7 +71,9 @@ _TEXT_QUANT_SYSTEM_PROMPT = """你是一位严谨的A股量化金融NLP抽取专
 def aggregate_offmarket_features(items: Sequence[QuantifiedNewsItem]) -> OffMarketQuantSummary:
     """
     Pure Python aggregation of window-level off-market features u_win = [S_ext, I_ext, D_ext].
-    Never delegates arithmetic to the LLM.
+    Applies harmonic repeat-event damping (1/k for k-th repeat of same event_type + direction)
+    so syndicated reposts of the exact same corporate event (e.g. 9 dividend articles) do not
+    linearly inflate the off-market score. Never delegates arithmetic to the LLM.
     """
     if not items:
         return OffMarketQuantSummary(
@@ -81,29 +85,75 @@ def aggregate_offmarket_features(items: Sequence[QuantifiedNewsItem]) -> OffMark
             neutral_count=0,
             bearish_count=0,
             items=[],
+            deduplicated_count=0,
         )
 
-    total_w = sum(it.effective_weight for it in items)
-    total_decay = sum(it.decay_weight for it in items)
+    # Harmonic damping for repeated reports of the same (event_type, direction) cluster
+    cluster_counts: dict[tuple[str, str], int] = {}
+    damped_items: list[QuantifiedNewsItem] = []
+    dedup_hits = 0
+
+    for it in items:
+        if it.confidence <= 0.0 or it.event_type == "模型未返回":
+            damped_items.append(it)
+            continue
+        key = (it.event_type.strip(), it.direction)
+        k = cluster_counts.get(key, 0) + 1
+        cluster_counts[key] = k
+        factor = round(1.0 / k, 4)
+        if k > 1:
+            dedup_hits += 1
+        damped_w = round(it.impact_intensity * it.confidence * it.decay_weight * factor, 5)
+        damped_items.append(
+            QuantifiedNewsItem(
+                news_id=it.news_id,
+                published_at=it.published_at,
+                age_hours=it.age_hours,
+                decay_weight=it.decay_weight,
+                session_bucket=it.session_bucket,
+                source=it.source,
+                media_name=it.media_name,
+                title=it.title,
+                url=it.url,
+                event_type=it.event_type,
+                direction=it.direction,
+                polarity_score=it.polarity_score,
+                impact_intensity=it.impact_intensity,
+                confidence=it.confidence,
+                half_life_bars=it.half_life_bars,
+                evidence_span=it.evidence_span,
+                effective_weight=damped_w,
+                dedup_factor=factor,
+            )
+        )
+
+    total_w = sum(it.effective_weight for it in damped_items)
+    total_decay = sum(it.decay_weight * it.dedup_factor for it in damped_items if it.confidence > 0.0)
 
     if total_w > 1e-9:
-        s_ext = sum(it.effective_weight * it.polarity_score for it in items) / total_w
-        var_pol = sum(it.effective_weight * ((it.polarity_score - s_ext) ** 2) for it in items) / total_w
+        s_ext = sum(it.effective_weight * it.polarity_score for it in damped_items) / total_w
+        var_pol = sum(it.effective_weight * ((it.polarity_score - s_ext) ** 2) for it in damped_items) / total_w
         d_ext = math.sqrt(max(0.0, var_pol))
     else:
         s_ext = 0.0
         d_ext = 0.0
 
     if total_decay > 1e-9:
-        i_ext = sum(it.decay_weight * it.impact_intensity for it in items) / total_decay
-        avg_conf = sum(it.decay_weight * it.confidence for it in items) / total_decay
+        i_ext = (
+            sum(it.decay_weight * it.dedup_factor * it.impact_intensity for it in damped_items if it.confidence > 0.0)
+            / total_decay
+        )
+        avg_conf = (
+            sum(it.decay_weight * it.dedup_factor * it.confidence for it in damped_items if it.confidence > 0.0)
+            / total_decay
+        )
     else:
         i_ext = 0.0
         avg_conf = 0.0
 
-    bullish = sum(1 for it in items if it.direction == "BULLISH")
-    neutral = sum(1 for it in items if it.direction == "NEUTRAL")
-    bearish = sum(1 for it in items if it.direction == "BEARISH")
+    bullish = sum(1 for it in damped_items if it.direction == "BULLISH" and it.confidence > 0.0)
+    neutral = sum(1 for it in damped_items if it.direction == "NEUTRAL" and it.confidence > 0.0)
+    bearish = sum(1 for it in damped_items if it.direction == "BEARISH" and it.confidence > 0.0)
 
     return OffMarketQuantSummary(
         s_ext=round(_clamp(s_ext, -1.0, 1.0), 4),
@@ -113,7 +163,8 @@ def aggregate_offmarket_features(items: Sequence[QuantifiedNewsItem]) -> OffMark
         bullish_count=bullish,
         neutral_count=neutral,
         bearish_count=bearish,
-        items=list(items),
+        items=damped_items,
+        deduplicated_count=dedup_hits,
     )
 
 

@@ -221,6 +221,8 @@ export interface FusionStatus {
   model: string;
   host: string;
   env_hint: string;
+  daily_tokens_used?: number;
+  daily_token_budget?: number;
 }
 
 export interface FusionAudit {
@@ -283,6 +285,7 @@ export interface FusionQuantNewsItem {
   half_life_bars: number;
   evidence_span: string;
   effective_weight: number;
+  dedup_factor?: number;
 }
 
 export interface FusionOffMarket {
@@ -293,6 +296,7 @@ export interface FusionOffMarket {
   bullish_count: number;
   neutral_count: number;
   bearish_count: number;
+  deduplicated_count?: number;
   items: FusionQuantNewsItem[];
 }
 
@@ -439,6 +443,21 @@ export interface FeatureImportanceMetric {
   weight: number;
 }
 
+export interface CalibrationSummaryMetric {
+  eval_samples: number;
+  val_period: string;
+  horizon_days: number;
+  raw_accuracy_pct: number;
+  raw_auc: number;
+  raw_brier: number;
+  raw_ece: number;
+  cal_accuracy_pct: number;
+  cal_auc: number;
+  cal_brier: number;
+  cal_ece: number;
+  note: string;
+}
+
 export interface FusionAblationResult {
   symbol: string;
   stock_name: string;
@@ -450,5 +469,6 @@ export interface FusionAblationResult {
   groups: AblationGroupMetric[];
   folds: RollingFoldMetric[];
   top_features: FeatureImportanceMetric[];
+  calibration?: CalibrationSummaryMetric | null;
   conclusion: string;
 }

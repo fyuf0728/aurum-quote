@@ -47,7 +47,9 @@ def main() -> int:
     adapter = RealDataAdapter(MockDataAdapter())
 
     quote, _, _ = adapter.get_quote(norm)
-    history, _, _ = adapter.get_history(norm, "1Y")
+    history, hist_source, hist_fallback = adapter.get_history(norm, "1Y")
+    if hist_fallback or str(hist_source).startswith("mock"):
+        raise SystemExit("[ERROR] 真实历史行情源不可达，已阻止模拟行情进入正式分析。")
     moneyflow, _, _ = adapter.get_money_flow(norm, days=15)
 
     repo = IntelRepository(db_path=DEFAULT_DB_PATH)
@@ -58,6 +60,11 @@ def main() -> int:
             news_rows = repo.list_items(query=code6, source="all", sort="time", limit=150)
         except Exception as exc:  # noqa: BLE001
             print(f"[WARN] 场外资讯实时抓取失败，继续使用库内已有记录: {exc}", file=sys.stderr)
+
+    latest_fetched = max(
+        (str(r.get("fetched_at") or "") for r in news_rows if r.get("fetched_at")),
+        default="",
+    )
 
     aligned = build_aligned_dataset(
         symbol=norm.symbol,
@@ -73,6 +80,8 @@ def main() -> int:
         symbol=norm.symbol,
         stock_name=quote.name,
         aligned=aligned,
+        market_data_source=str(hist_source),
+        latest_news_fetched_at=latest_fetched,
     )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)

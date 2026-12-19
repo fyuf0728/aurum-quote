@@ -432,6 +432,12 @@ def test_rolling_ablation_zero_leakage_and_metrics() -> None:
     assert res.groups[0].feature_count == 8
     assert res.groups[1].feature_count == 4
     assert res.groups[2].feature_count == 13
+    # Verify independent out-of-sample Platt calibration summary is present and bounded
+    assert res.calibration is not None
+    assert res.calibration.eval_samples > 0
+    assert 0.0 <= res.calibration.raw_brier <= 1.0
+    assert 0.0 <= res.calibration.cal_brier <= 1.0
+    assert 0.0 <= res.calibration.cal_ece <= 1.0
 
 
 def test_audit_hardening_seconds_cutoff_and_omitted_llm_item() -> None:
@@ -509,3 +515,34 @@ def test_audit_hardening_seconds_cutoff_and_omitted_llm_item() -> None:
     assert summary.items[0].effective_weight == 0.0
     assert summary.s_ext == 0.0
     assert summary.i_ext == 0.0
+
+    # Verify repeat-event harmonic damping (1/k) on duplicate dividend reports
+    from app.fusion.text_quant import QuantifiedNewsItem, aggregate_offmarket_features
+
+    dup_items = [
+        QuantifiedNewsItem(
+            news_id=f"N{i}",
+            published_at="2026-12-11 10:00",
+            age_hours=5.0,
+            decay_weight=0.88,
+            session_bucket="上午盘中",
+            source="eastmoney",
+            media_name="东方财富",
+            title=f"贵州茅台分红报道{i}",
+            url=f"https://example.com/{i}",
+            event_type="分红派现",
+            direction="BULLISH",
+            polarity_score=0.7,
+            impact_intensity=0.8,
+            confidence=0.9,
+            half_life_bars=5,
+            evidence_span="每股派25.6元",
+            effective_weight=0.88 * 0.8 * 0.9,
+        )
+        for i in (1, 2, 3)
+    ]
+    dedup_res = aggregate_offmarket_features(dup_items)
+    assert dedup_res.deduplicated_count == 2
+    assert dedup_res.items[0].dedup_factor == 1.0
+    assert dedup_res.items[1].dedup_factor == 0.5
+    assert round(dedup_res.items[2].dedup_factor, 2) == 0.33
