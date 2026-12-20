@@ -451,6 +451,7 @@ def render_markdown_report(
     sections: dict[str, str],
     market_data_source: str = "real",
     latest_news_fetched_at: str = "",
+    event_graph: EventGraphResult | None = None,
 ) -> str:
     """Render a complete, auditable standalone Markdown comprehensive analysis report."""
     audit = aligned.audit
@@ -544,6 +545,34 @@ def render_markdown_report(
             "",
         ]
     )
+
+    if event_graph is not None:
+        lines.extend(["## 六、「新闻事件 → 盘面异动」时序传导关系图谱", ""])
+        if event_graph.edges:
+            news_map = {n.id: n for n in event_graph.news_nodes}
+            anom_map = {a.id: a for a in event_graph.anomaly_nodes}
+            lines.extend(
+                [
+                    f"- **图谱规模**：对齐新闻 {len(event_graph.news_nodes)} 个 → 盘面节点 {len(event_graph.anomaly_nodes)} 个，共 **{len(event_graph.edges)} 条**满足 `pub_time <= bar_close_time` 的时序连线。",
+                    "",
+                    "| 新闻节点 | 发布时间 | 盘面节点 | 盘面表现 | 时滞 | 传导机制 | 强度 |",
+                    "| --- | --- | --- | --- | ---: | --- | ---: |",
+                ]
+            )
+            for e in event_graph.edges:
+                nn = news_map.get(e.source_id)
+                an = anom_map.get(e.target_id)
+                mech_clean = e.mechanism.replace("|", "/")
+                lines.append(
+                    f"| `{e.source_id}` {nn.event_type if nn else ''} | {nn.published_at if nn else '—'} | "
+                    f"`{e.target_id}` {f'{an.date} {an.anomaly_type}' if an else ''} | "
+                    f"{f'{an.close:.2f} ({an.pct_change:+.2f}%)' if an else '—'} | +{e.lag_hours:.1f}h | "
+                    f"{mech_clean} | {e.strength:.2f} |"
+                )
+            lines.extend(["", f"> {event_graph.disclaimer}", ""])
+        else:
+            lines.extend(["> 当前回看窗口内未检测到满足 96 小时时滞约束的显著传导连线。", ""])
+
     return "\n".join(lines)
 
 
@@ -592,6 +621,7 @@ def run_fusion_pipeline(
         sections=sections,
         market_data_source=market_data_source,
         latest_news_fetched_at=latest_news_fetched_at,
+        event_graph=event_graph,
     )
 
     return FusionAnalysisResult(

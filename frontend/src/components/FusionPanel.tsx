@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchFusionStatus, runFusionAnalysis } from "../services/api";
-import type { FusionAnalyzeResult, FusionStatus } from "../types/stock";
+import {
+  fetchFusionAblation,
+  fetchFusionStatus,
+  runFusionAnalysis,
+} from "../services/api";
+import type {
+  FusionAblationResult,
+  FusionAnalyzeResult,
+  FusionDebateResult,
+  FusionStatus,
+} from "../types/stock";
 import { FusionBonusLabs } from "./FusionBonusLabs";
 import {
   CsiRadialGauge,
@@ -52,6 +61,8 @@ export function FusionPanel({ symbol, stockName, cnColorMode }: FusionPanelProps
   const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<FusionAnalyzeResult | null>(null);
+  const [debateResult, setDebateResult] = useState<FusionDebateResult | null>(null);
+  const [ablationResult, setAblationResult] = useState<FusionAblationResult | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -151,17 +162,140 @@ export function FusionPanel({ symbol, stockName, cnColorMode }: FusionPanelProps
     });
   };
 
-  const handleExportMd = () => {
-    if (!result) return;
-    downloadBlob(`${result.symbol}_analysis.md`, result.markdown_report, "text/markdown;charset=utf-8");
+  const buildFullMarkdown = (
+    base: FusionAnalyzeResult,
+    debate: FusionDebateResult | null,
+    ablation: FusionAblationResult | null
+  ): string => {
+    const extra: string[] = [base.markdown_report.trimEnd()];
+
+    // Section VI: Event -> Anomaly Conduction Graph
+    if (!base.markdown_report.includes("## 六、")) {
+      extra.push("", "## 六、「新闻事件 → 盘面异动」时序传导关系图谱", "");
+      const eg = base.event_graph;
+      if (eg && eg.edges.length > 0) {
+        const newsMap = new Map(eg.news_nodes.map((n) => [n.id, n]));
+        const anomMap = new Map(eg.anomaly_nodes.map((a) => [a.id, a]));
+        extra.push(
+          `- **图谱规模**：对齐新闻节点 ${eg.news_nodes.length} 个 → 盘面异动/承接节点 ${eg.anomaly_nodes.length} 个，共 **${eg.edges.length} 条**满足 \`pub_time <= bar_close_time\` 的时序连线。`,
+          "",
+          "| 新闻节点 | 发布时间 | 盘面节点 | 盘面表现 | 时滞 | 传导机制 | 强度 |",
+          "| --- | --- | --- | --- | ---: | --- | ---: |"
+        );
+        for (const e of eg.edges) {
+          const nn = newsMap.get(e.source_id);
+          const an = anomMap.get(e.target_id);
+          extra.push(
+            `| \`${e.source_id}\` ${nn ? nn.event_type : ""} | ${nn ? nn.published_at : "—"} | \`${e.target_id}\` ${an ? `${an.date} ${an.anomaly_type}` : ""} | ${an ? `${an.close.toFixed(2)} (${an.pct_change >= 0 ? "+" : ""}${an.pct_change.toFixed(2)}%)` : "—"} | +${e.lag_hours.toFixed(1)}h | ${e.mechanism.replace(/\|/g, "/")} | ${e.strength.toFixed(2)} |`
+          );
+        }
+        extra.push("", `> ${eg.disclaimer}`);
+      } else {
+        extra.push("> 当前回看窗口内未检测到满足 96 小时时滞约束的显著传导连线。");
+      }
+    }
+
+    // Section VII: Multi-Agent Bull vs Bear -> Judge Debate
+    extra.push("", "## 七、多角色 AI 对抗辩论（多头 Bull vs 空头 Bear → 风控裁判 Judge）", "");
+    if (debate) {
+      extra.push(
+        `- **裁决采信权重**：多头分析师 **${debate.judge.bull_weight_pct}%** vs 空头分析师 **${debate.judge.bear_weight_pct}%** ｜ 置信度：\`${debate.judge.confidence}\` ｜ 事实核查：\`${debate.judge.fact_check_passed ? "PASS" : "需复核"}\``,
+        `- **调用模型与用量**：\`${debate.llm_model}\`（共 ${debate.llm_usage?.total_tokens ?? 0} tokens）`,
+        "",
+        `### 1. 多头分析师（Bull）立场：${debate.bull.summary}`,
+        ...debate.bull.key_points.map((p) => `- ${p}`),
+        debate.bull.cited_news.length ? `- 引用新闻编号：${debate.bull.cited_news.join("、")}` : "",
+        "",
+        `### 2. 空头分析师（Bear）质疑：${debate.bear.summary}`,
+        ...debate.bear.key_points.map((p) => `- ${p}`),
+        debate.bear.cited_news.length ? `- 核查新闻编号：${debate.bear.cited_news.join("、")}` : "",
+        "",
+        "### 3. 风控裁判（Judge）终审裁决",
+        debate.judge.verdict,
+        ""
+      );
+      if (debate.judge.invalidation_conditions.length > 0) {
+        extra.push(
+          "- **裁决失效条件**：" + debate.judge.invalidation_conditions.join("；")
+        );
+      }
+    } else {
+      extra.push("> 导出前尚未在前端触发多角色 AI 辩论；点击「多空 AI 辩论」生成后再导出即可自动附带完整辩论记录。");
+    }
+
+    // Section VIII: Chronological Rolling ML Ablation + OOS Platt Calibration
+    extra.push("", "## 八、严格时间顺序 3 折滚动消融与样本外 Platt 概率校准", "");
+    if (ablation) {
+      extra.push(
+        `- **切分协议**：${ablation.split_protocol}`,
+        `- **样本统计**：总样本 ${ablation.total_samples} 个交易日（新闻覆盖 ${ablation.news_covered_days} 日，预测期限 T+${ablation.horizon_days} 日）`,
+        "",
+        "| 实验对照分组 | 输入模态特征 | 特征数 | 方向准确率 | ROC-AUC | Spearman RankIC | Brier 误差 |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        ...ablation.groups.map(
+          (g) =>
+            `| ${g.name} | ${g.feature_set} | ${g.feature_count} | ${g.accuracy_pct.toFixed(1)}% | ${g.auc.toFixed(4)} | ${g.rank_ic >= 0 ? "+" : ""}${g.rank_ic.toFixed(4)} | ${g.brier_score.toFixed(4)} |`
+        ),
+        "",
+        "### 3 折 Purged Expanding-Window 切分轨迹",
+        "| Fold | 训练集区间（样本数） | 验证集区间（样本数） | 仅场内 Acc | 融合模型 Acc |",
+        "| :---: | --- | --- | ---: | ---: |",
+        ...ablation.folds.map(
+          (f) =>
+            `| Fold ${f.fold} | ${f.train_start} 至 ${f.train_end}（${f.train_size}日） | ${f.val_start} 至 ${f.val_end}（${f.val_size}日） | ${f.onmarket_acc_pct.toFixed(1)}% | ${f.fusion_acc_pct.toFixed(1)}% |`
+        )
+      );
+      if (ablation.calibration) {
+        const cal = ablation.calibration;
+        extra.push(
+          "",
+          `### 主公式综合分值 · 独立样本外 Platt 概率校准（${cal.val_period}，N=${cal.eval_samples}，T+${cal.horizon_days}日）`,
+          "| 概率口径 | 样本外准确率 | ROC-AUC | Brier 误差 | 期望校准误差 ECE |",
+          "| --- | ---: | ---: | ---: | ---: |",
+          `| 未校准显式主公式 P_fusion | ${cal.raw_accuracy_pct.toFixed(1)}% | ${cal.raw_auc.toFixed(4)} | ${cal.raw_brier.toFixed(4)} | ${cal.raw_ece.toFixed(4)} |`,
+          `| 样本外 Platt 校准概率 P_cal | ${cal.cal_accuracy_pct.toFixed(1)}% | ${cal.cal_auc.toFixed(4)} | ${cal.cal_brier.toFixed(4)} | ${cal.cal_ece.toFixed(4)} |`,
+          "",
+          `> ${cal.note}`
+        );
+      }
+      extra.push("", `**消融结论**：${ablation.conclusion}`);
+    } else {
+      extra.push("> 滚动消融数据暂未获取。");
+    }
+
+    return extra.filter((line) => line !== undefined).join("\n") + "\n";
   };
 
-  const handleExportJson = () => {
+  const resolveAblationForExport = async (sym: string): Promise<FusionAblationResult | null> => {
+    if (ablationResult && ablationResult.symbol === sym) return ablationResult;
+    try {
+      const fetched = await fetchFusionAblation(sym, 3, 7);
+      setAblationResult(fetched);
+      return fetched;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleExportMd = async () => {
     if (!result) return;
+    const ab = await resolveAblationForExport(result.symbol);
+    const fullMd = buildFullMarkdown(result, debateResult, ab);
+    downloadBlob(`${result.symbol}_analysis.md`, fullMd, "text/markdown;charset=utf-8");
+  };
+
+  const handleExportJson = async () => {
+    if (!result) return;
+    const ab = await resolveAblationForExport(result.symbol);
     const { markdown_report: _md, ...metricsOnly } = result;
+    const fullPayload = {
+      ...metricsOnly,
+      debate: debateResult,
+      ablation: ab,
+    };
     downloadBlob(
       `${result.symbol}_metrics.json`,
-      JSON.stringify(metricsOnly, null, 2),
+      JSON.stringify(fullPayload, null, 2),
       "application/json;charset=utf-8"
     );
   };
@@ -542,6 +676,8 @@ export function FusionPanel({ symbol, stockName, cnColorMode }: FusionPanelProps
           lookbackDays={lookbackDays}
           eventGraph={result?.event_graph}
           cnColorMode={cnColorMode}
+          onDebateChange={setDebateResult}
+          onAblationChange={setAblationResult}
         />
       </div>
     </section>

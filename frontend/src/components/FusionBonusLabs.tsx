@@ -18,6 +18,8 @@ interface FusionBonusLabsProps {
   lookbackDays: number;
   eventGraph?: EventGraphData | null;
   cnColorMode: boolean;
+  onDebateChange?: (debate: FusionDebateResult | null) => void;
+  onAblationChange?: (ablation: FusionAblationResult | null) => void;
 }
 
 type BonusTab = "graph" | "debate" | "ablation";
@@ -50,6 +52,8 @@ export function FusionBonusLabs({
   lookbackDays,
   eventGraph,
   cnColorMode,
+  onDebateChange,
+  onAblationChange,
 }: FusionBonusLabsProps) {
   const [activeTab, setActiveTab] = useState<BonusTab>("graph");
   const [selectedEdgeIdx, setSelectedEdgeIdx] = useState<number>(0);
@@ -78,6 +82,14 @@ export function FusionBonusLabs({
     if (dir === "BEARISH") return downColor;
     return "var(--au-gold)";
   };
+
+  useEffect(() => {
+    onDebateChange?.(debate);
+  }, [debate, onDebateChange]);
+
+  useEffect(() => {
+    onAblationChange?.(ablation);
+  }, [ablation, onAblationChange]);
 
   // Reset per-stock state when symbol or anchor changes
   useEffect(() => {
